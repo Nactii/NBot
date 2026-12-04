@@ -115,8 +115,8 @@ Règles voulues par le propriétaire
     message ; quand tous ont accepté (ou à la fin du délai, avec ceux qui ont accepté), le chrono
     part. En duel, seuls les joueurs marquent, les spectateurs peuvent réagir à leurs posts.
     « !battle 30 » sans tag = battle ouverte à tout le salon. Une seule battle (ou défi en
-    attente) à la fois par salon. Chrono de 15 à 300 s. Chaque photo, GIF (fichier ou menu GIF
-    tenor/giphy), autocollant ou émote (EMOTES_MAX par message) rapporte l'aura de AURA, avec
+    attente) à la fois par salon. Chrono de 15 à 300 s. Chaque photo, GIF (fichier ou menu GIF de
+    Discord : liens des sites de SITES_GIF), autocollant ou émote (EMOTES_MAX par message) rapporte l'aura de AURA, avec
     1 chance sur 10 de coup critique ×3 (NBot réagit 💥). Pendant le chrono seulement, chaque
     personne qui réagit au post d'un autre lui donne AURA["reaction"] (une fois par personne et
     par post). Pas de phase de vote après : Nactimel n'en veut pas. À la fin du chrono, NBot
@@ -144,7 +144,7 @@ Règles voulues par le propriétaire
     DEFI_JOUR_HEURE (18 h), NBot clôt le défi d'avant et poste un thème de THEMES_DEFI_JOUR (pas
     un des 10 derniers) dans #battle-d’aura. Une participation = une RÉPONSE (fonction Répondre
     de Discord) à son message, avec une photo ou un GIF en pièce jointe, un GIF du menu
-    (tenor/giphy) ou un autocollant : pas de lien d'image (le filtre -18 ne vérifie que les
+    (SITES_GIF) ou un autocollant : pas de lien d'image (le filtre -18 ne vérifie que les
     pièces jointes). À la clôture, NBot relit l'historique (rien n'est perdu s'il a redémarré) :
     chaque participation vaut le nombre de personnes différentes qui y ont réagi (ni l'auteur,
     ni les bots) ; la meilleure (ex aequo compris) gagne DEFI_JOUR_BONUS aura au classement et
@@ -231,6 +231,10 @@ Pièges Discord déjà rencontrés
     différentes : chercher() pourrait prendre celui d'une autre catégorie et l'y déplacer.
   • Les questions d'arrivée sont envoyées en 3 versions de secours (sans les vocaux, puis sans
     les salons dans les réponses) au cas où Discord refuserait la première.
+  • Le menu GIF de Discord envoie un lien, pas un fichier. Depuis l'été 2026 (fermeture de
+    l'API de Tenor par Google), ce sont des liens Klipy : un GIF du menu rapportait 0 tant que
+    klipy.com n'était pas dans SITES_GIF (signalé en battle, déc. 2026). lien_gif() vérifie le
+    vrai nom du site, pas juste ces lettres quelque part dans le lien.
   • Pas d'apostrophe droite ' dans le nom d'un salon écrit (Discord la refuse) ; l'apostrophe
     typographique ’ passe, d'où « battle-d’aura ». Si Discord la retirait quand même, le script
     le dit à la création : mettre alors dans la config le nom donné par Discord.
@@ -261,6 +265,7 @@ import traceback
 import unicodedata
 from time import monotonic
 from typing import Optional
+from urllib.parse import urlsplit
 
 try:
     import discord
@@ -1187,6 +1192,19 @@ async def on_message(message):
 CRITIQUE = 0.1   # 1 chance sur 10 qu'un post fasse un coup critique : son aura ×3
 EMOTE_DISCORD = re.compile(r"<a?:\w+:\d+>")  # émote d'un serveur, écrite <:nom:id> dans le message
 LIEN = re.compile(r"https?://\S+")
+# Sites du menu GIF de Discord : Tenor, puis Klipy depuis 2026 (Google a fermé l'API de Tenor).
+# Si Discord change encore de fournisseur, ajouter son nom de domaine ici.
+SITES_GIF = ("tenor.com", "giphy.com", "klipy.com")
+
+
+def lien_gif(lien):
+    """Un lien qui vient vraiment d'un site de SITES_GIF (ou d'un de ses sous-domaines) : pas un
+    lien vers n'importe quel site qui contiendrait juste « tenor.com » quelque part."""
+    try:
+        site = (urlsplit(lien).hostname or "").lower()
+    except ValueError:
+        return False
+    return any(site == gif or site.endswith("." + gif) for gif in SITES_GIF)
 
 
 class Battle:
@@ -1216,8 +1234,7 @@ def medias(message):
             gifs += 1
         elif genre.startswith("image/"):
             photos += 1
-    gifs += sum("tenor.com" in lien.lower() or "giphy.com" in lien.lower()  # le menu GIF de Discord
-                for lien in LIEN.findall(message.content))
+    gifs += sum(lien_gif(lien) for lien in LIEN.findall(message.content))  # le menu GIF de Discord
     reste = LIEN.sub(" ", EMOTE_DISCORD.sub(" ", message.content))
     emotes = len(EMOTE_DISCORD.findall(message.content)) + sum(unicodedata.category(c) == "So" for c in reste)
     return photos, gifs, len(message.stickers), emotes

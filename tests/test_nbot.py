@@ -176,6 +176,11 @@ for contenu, fichiers, autocollants, attendu in [
     ("<a:feu:456> 🔥", (), (), 4), (TENOR, (), (), 15), ("https://i.imgur.com/x.png", (), (), 0),
     ("", (PHOTO,), (), 15), ("", (GIF,), (), 15), ("", (NS(content_type="video/mp4", filename="v.mp4"),), (), 0),
     ("", (), (NS(),), 10), ("🔥 " + TENOR, (PHOTO,), (NS(),), 42),
+    # le menu GIF de Discord passe par Klipy depuis 2026 ; seul le vrai nom du site compte
+    ("https://klipy.com/gifs/aura-sigma-xyz", (), (), 15), ("https://static.klipy.com/ii/abc/aura.gif", (), (), 15),
+    ("https://media.giphy.com/media/abc/giphy.gif", (), (), 15), ("https://KLIPY.com/gifs/x", (), (), 15),
+    ("https://piege.example/aura.gif?site=tenor.com", (), (), 0), ("https://tenor.com.piege.example/x", (), (), 0),
+    ("https://notklipy.com/gifs/x", (), (), 0), ("https://[::1/x tenor.com", (), (), 0),
 ]:
     obtenu = S.aura_du_message(Msg(contenu, fichiers=fichiers, autocollants=autocollants))
     verifie(obtenu == attendu, f"{contenu!r} → {obtenu}, attendu {attendu}")
