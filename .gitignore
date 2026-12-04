@@ -1,0 +1,7 @@
+# Jamais sur GitHub : le token du bot et les données du serveur
+.env
+token.txt
+aura.json
+aura.json.*
+__pycache__/
+*.pyc

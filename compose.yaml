@@ -1,0 +1,14 @@
+# Lancer ou mettre à jour : docker compose up -d --build
+# Voir ce que fait NBot   : docker compose logs -f
+services:
+  nbot:
+    build: .
+    image: nbot
+    container_name: nbot
+    restart: unless-stopped
+    env_file: .env            # DISCORD_TOKEN=… (jamais dans l'image)
+    volumes:
+      - nbot-donnees:/data    # aura.json (classement, XP, anniversaires) survit aux mises à jour
+
+volumes:
+  nbot-donnees:

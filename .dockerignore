@@ -1,0 +1,9 @@
+# Rien de secret ni de local dans l'image : seul setup_serveur.py y est copié
+.env
+token.txt
+aura.json
+aura.json.*
+__pycache__/
+*.pyc
+.git
+tests/
