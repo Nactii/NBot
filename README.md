@@ -17,10 +17,8 @@ Pas de port à ouvrir : c'est le bot qui se connecte à Discord.
 
 1. `git clone https://github.com/Nactii/NBot.git` (ou en SSH :
    `git clone git@github.com:Nactii/NBot.git`), puis `cd NBot`.
-2. Copie `.env.exemple` en `.env` et mets-y le token du bot (Nactimel te le donne en privé, jamais
-   sur GitHub : `.env` est dans le `.gitignore`).
-3. `docker compose up -d --build`
-4. `docker compose logs -f` pour voir la configuration se faire (Ctrl+C quitte les logs, pas le bot).
+2. `docker compose up -d --build`
+3. `docker compose logs -f` pour voir la configuration se faire (Ctrl+C quitte les logs, pas le bot).
 
 Sans compose :
 
