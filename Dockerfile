@@ -3,7 +3,7 @@ FROM python:3.12-slim
 
 # PYTHONUNBUFFERED : les messages du bot arrivent tout de suite dans « docker logs »
 # NBOT_TOUJOURS_EN_LIGNE : sur un serveur, NBot ne s'arrête jamais après la configuration
-# NBOT_DONNEES : où garder aura.json (classement, XP, anniversaires), à monter en volume
+# NBOT_DONNEES : où garder aura.json (classement, anniversaires, défi du jour), à monter en volume
 ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \

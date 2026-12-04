@@ -10,7 +10,7 @@ Pas besoin qu'il reste allumé : l'accueil des nouveaux passe par Discord lui-m�
   • il doit accepter les règles avant de pouvoir parler, réagir ou poster une image
     (le Rules Screening de Discord, à activer une fois à la main : le script explique comment).
 Ce qui a besoin de NBot allumé : les duels et battles d'aura (/battle), le défi du jour, le
-classement par saisons et le rôle 🗿 Légende de l'aura, la carte /aura, les niveaux, /lfg pour
+classement par saisons et le rôle 🗿 Légende de l'aura, la carte /aura, /lfg pour
 chercher des joueurs, les anniversaires et l'historique de #logs.
 Hébergé avec Docker (Dockerfile et README.md à côté du script), NBot reste en ligne 24h/24.
 Sur un PC : mets RESTER_EN_LIGNE = True et laisse la fenêtre ouverte.
@@ -64,21 +64,19 @@ Ce que fait le script
      (feature MEMBER_VERIFICATION_GATE_ENABLED absente), le script affiche à la fin comment
      l'activer à la main, avec les règles de REGLES à recopier.
   3. Une fois la config faite, s'il reste en ligne (RESTER_EN_LIGNE, forcé dans Docker) :
-     passer_en_ligne() enregistre les commandes slash (/battle, /aura, /lfg, /anniversaire), le
-     bouton « Je viens » de /lfg et les rôles de niveau, puis lance la veille (tour_de_veille,
-     chaque minute : saison, défi du jour, anniversaires, XP du vocal). Et en continu : battles
-     et duels d'aura (/battle ou !battle), classement par saisons et rôle 🗿 Légende de l'aura,
-     XP des messages, 👍/👎 sous les propositions, historique dans #logs (HISTORIQUE_NBOT), et
-     garde des droits : si les droits d'un rôle de la config (ou de @everyone) changent, il les
-     remet aussitôt.
+     passer_en_ligne() enregistre les commandes slash (/battle, /aura, /lfg, /anniversaire) et le
+     bouton « Je viens » de /lfg, puis lance la veille (tour_de_veille, chaque minute : saison,
+     défi du jour, anniversaires). Et en continu : battles et duels d'aura (/battle ou !battle),
+     classement par saisons et rôle 🗿 Légende de l'aura, 👍/👎 sous les propositions,
+     historique dans #logs (HISTORIQUE_NBOT), et garde des droits : si les droits d'un rôle de
+     la config (ou de @everyone) changent, il les remet aussitôt.
 
 Règles voulues par le propriétaire
   • Ne JAMAIS supprimer automatiquement un salon, un rôle ou un message : seulement les lister.
   • Relancer sans changer la config = aucun appel qui modifie quelque chose (tout est comparé),
     sauf la synchro des commandes slash au démarrage en ligne (sans effet si elles n'ont pas
-    changé). Les rôles de niveau ne sont touchés que s'ils ne vont pas avec l'XP. Le défi du jour
-    et les anniversaires sont des rendez-vous quotidiens (une fois par jour, retenu dans aura.json
-    pour ne jamais les refaire après un redémarrage).
+    changé). Le défi du jour et les anniversaires sont des rendez-vous quotidiens (une fois par
+    jour, retenu dans aura.json pour ne jamais les refaire après un redémarrage).
   • Un élément est reconnu par cle() (lettres et chiffres sans accents). Pour renommer sans
     perdre l'historique ou les membres d'un rôle : nouveau nom + ancien nom dans "avant".
   • La config fait foi pour les noms, permissions, sujets, messages, réactions des messages du
@@ -125,7 +123,7 @@ Règles voulues par le propriétaire
   • Classement (#🏆・classement-aura, lecture seule, juste sous la battle) : un seul message de
     NBot, le top CLASSEMENT_TOP (5) de l'aura cumulée de la saison (battles, duels et défi du
     jour), avec le nombre de victoires. Toutes les données de NBot sont dans aura.json (à côté du
-    script, ou NBOT_DONNEES) : saison, scores, palmarès, XP, anniversaires, défi du jour en cours
+    script, ou NBOT_DONNEES) : saison, scores, palmarès, anniversaires, défi du jour en cours
     (le format exact est dans charger_classement) ; l'ancien format (juste les scores) est repris
     dans la saison en cours. Écrit d'un coup via un .tmp ; s'il est illisible, il est renommé
     aura.json.illisible, jamais écrasé. Toujours relu juste avant d'être modifié, sans await
@@ -152,18 +150,12 @@ Règles voulues par le propriétaire
     aura.json ("defi_jour"), retiré dès qu'il est compté : jamais compté deux fois. Si NBot
     était éteint à l'heure dite, il rattrape à son retour. Thèmes choisis pour ne jamais
     demander de photo de quelqu'un (pas de selfie).
-  • Niveaux : XP_MESSAGE par message (une fois par minute au plus par membre : le spam ne sert à
-    rien) et XP_VOCAL par minute en vocal (à au moins 2 humains, sans sourdine, hors salon AFK).
-    Courbe de MEE6 (100, 155, 220… XP par niveau). L'XP ne repart jamais à zéro. Annonce sans
-    ping dans le salon du message, ou dans #💬・général si ce salon n'est pas fait pour discuter
-    (lecture seule, propositions, vocal, fil) ou si l'XP vient du vocal. Rôles ROLES_NIVEAU (5,
-    10, 20, 30, 50) : un seul à la fois, le plus haut ; AUCUN droit, sans couleur (pour ne pas
-    changer les couleurs des rôles existants), pas affichés à part, placés entre 🤖 Bots et
-    🥛 Membre, absents des questions d'arrivée. Seul NBot les donne : donnés ou retirés à la
-    main, NBot remet celui du vrai niveau (on_member_update) ; au démarrage en ligne, chacun
-    reçoit le sien (synchroniser_niveaux, seulement s'il ne l'a pas déjà).
+  • Niveaux (XP, annonces de niveau, rôles « 🌱/🔥/⚡/💎/🌌 Niveau … ») : essayés puis RETIRÉS à
+    la demande de Nactimel (déc. 2026), il n'aime pas ce système : ne pas les remettre sans qu'il
+    le demande. Si la version avec niveaux a tourné, ses rôles « Niveau … » sont listés « pas dans
+    la config » (à supprimer à la main) et une clé "xp" peut rester dans aura.json : ignorée.
   • Carte /aura [membre] : légende, aura et rang de la saison, victoires, défis du jour gagnés,
-    niveau avec barre d'XP, palmarès. Visible par tous dans #battle-d’aura, visible seulement
+    palmarès. Visible par tous dans #battle-d’aura, visible seulement
     par celui qui tape la commande ailleurs (pour ne pas encombrer les autres salons).
   • /lfg jeu joueurs [quand] : seulement dans les salons de la section 🎮 GAMING. NBot poste la
     recherche (embed + bouton « Je viens »), sans ping ; quand l'équipe est complète, NBot
@@ -239,8 +231,8 @@ Pièges Discord déjà rencontrés
     typographique ’ passe, d'où « battle-d’aura ». Si Discord la retirait quand même, le script
     le dit à la création : mettre alors dans la config le nom donné par Discord.
   • discord.Client n'accepte qu'une fonction par événement (la dernière @client.event gagne) :
-    on_message gère à la fois l'XP, les propositions et les battles, ne pas en créer un deuxième
-    (pareil pour on_member_update : historique, légende et rôles de niveau).
+    on_message gère à la fois les propositions et les battles, ne pas en créer un deuxième
+    (pareil pour on_member_update : historique et légende).
 
 Avant de livrer une modification
   • Partir de l'état ACTUEL du serveur (déjà déployé) : la nouvelle version doit le faire
@@ -296,10 +288,6 @@ ROLE_VISIONNAGE = "📺 Visionnage"
 ROLE_BOTS = "🤖 Bots"      # à donner aux bots que tu ajoutes (musique, notifs…)
 ROLE_LEGENDE = "🗿 Légende de l'aura"  # donné par NBot au n°1 du classement d'aura, et à personne d'autre
 ROLE_MEMBRE = "🥛 Membre"  # donné par Discord à l'arrivée (réponse à la question d'arrivée)
-# Rôles de niveau, donnés par NBot quand on atteint ce niveau (un seul à la fois : le plus haut).
-# Juste décoratifs : aucun droit, et pas de couleur, pour garder celles des autres rôles.
-ROLES_NIVEAU = {5: "🌱 Niveau 5", 10: "🔥 Niveau 10", 20: "⚡ Niveau 20", 30: "💎 Niveau 30",
-                50: "🌌 Niveau 50"}
 
 # ── Droits ──
 # Tout ce qui n'est pas écrit dans ces listes est interdit, et elles sont remises comme ici à
@@ -364,9 +352,6 @@ ROLES = [
      "droits": discord.Permissions.none(), "avant": ["🍿 Otaku & Cinéphile"]},
     {"nom": ROLE_BOTS,       "couleur": 0x95A5A6, "a_part": True, "mentionnable": False,
      "droits": DROITS_BOTS},
-    # Rôles de niveau (du plus haut au plus bas) : AUCUN droit, seul NBot les donne.
-    *({"nom": nom, "couleur": 0, "a_part": False, "mentionnable": False, "droits": discord.Permissions.none()}
-      for _, nom in sorted(ROLES_NIVEAU.items(), reverse=True)),
     {"nom": ROLE_MEMBRE,     "couleur": 0xF5E6C8, "a_part": True, "mentionnable": False,
      "droits": discord.Permissions.none()},
 ]
@@ -551,14 +536,6 @@ THEMES_DEFI_JOUR = [  # tirés au hasard, sans reprendre un des 10 derniers
     "le meme le plus nul… mais drôle",
 ]
 
-# ── Niveaux ── (NBot en ligne)
-# De l'XP en écrivant (une fois par minute au plus : le spam ne sert à rien) et en vocal (à au
-# moins 2, sans être en sourdine). Le niveau ne repart jamais à zéro, contrairement à l'aura.
-# Les rôles de niveau sont en haut, dans ROLES_NIVEAU.
-XP_MESSAGE = (15, 25)  # XP d'un message, au hasard entre ces deux nombres
-XP_VOCAL = 10          # XP par minute en vocal
-ANNONCE_NIVEAU = True  # NBot annonce chaque nouveau niveau, sans ping (False : juste les rôles)
-
 # ── Chercher des joueurs ── (/lfg dans les salons de la section 🎮 GAMING, NBot en ligne)
 # « /lfg LoL 2 » : NBot poste la recherche avec un bouton « Je viens ». Personne n'est pingé, sauf
 # l'équipe quand elle est complète.
@@ -655,7 +632,7 @@ class Etat:
         self.roles = {}
         self.salons = {}
         self.msg_classement = None  # le message de #🏆・classement-aura, modifié après chaque battle
-        self.veille = None          # la tâche de fond (saison, défi du jour, anniversaires, XP du vocal)
+        self.veille = None          # la tâche de fond (saison, défi du jour, anniversaires)
         self.defi_lance = None           # date du dernier défi du jour posté (évite un doublon)
         self.anniversaires_faits = None  # date des derniers anniversaires souhaités (idem)
 
@@ -1148,13 +1125,9 @@ def actif(guild_id):
 
 @client.event
 async def on_message(message):
-    # discord.Client n'accepte qu'un seul on_message : XP, propositions ET battles d'aura passent ici
+    # discord.Client n'accepte qu'un seul on_message : propositions ET battles d'aura passent ici
     if message.guild is None or not en_ligne(message.guild.id) or message.author.bot:
         return
-    try:
-        await xp_du_message(message)
-    except Exception:  # un souci d'XP ne doit jamais bloquer les battles ni les propositions
-        traceback.print_exc()
     propositions = salon_de(SALON_PROPOSITIONS)
     if propositions is not None and message.channel.id == propositions.id:
         for emoji in ("👍", "👎"):
@@ -1400,7 +1373,7 @@ def charger_classement():
     """aura.json, toutes les données de NBot : {"saison": "2026-12",
     "scores": {"id": {"aura": …, "victoires": …, "defis": …}},
     "palmares": [{"saison": "2026-11", "podium": [["id", aura], …]}, …],
-    "xp": {"id": xp}, "anniversaires": {"id": "MM-JJ"}, "anniversaires_fetes": "AAAA-MM-JJ",
+    "anniversaires": {"id": "MM-JJ"}, "anniversaires_fetes": "AAAA-MM-JJ",
     "defi_jour": {"jour": "AAAA-MM-JJ", "message": id, "theme": …}, "themes_recents": […]}.
     Les clés après "palmares" n'apparaissent qu'une fois utilisées."""
     vide = {"saison": saison_actuelle(), "scores": {}, "palmares": []}
@@ -1673,122 +1646,6 @@ async def on_raw_reaction_remove(payload):
             qui.pop(payload.user_id, None)
 
 
-# ── Niveaux (XP) ─────────────────────────────────────────────────────────
-
-derniers_xp = {}  # id du membre → moment (monotonic) de sa dernière XP gagnée en écrivant
-
-
-def xp_pour_passer(niveau):
-    """XP qu'il faut pour passer de ce niveau au suivant : 100, 155, 220, 295… (comme MEE6)."""
-    return 5 * niveau * niveau + 50 * niveau + 100
-
-
-def niveau_de(xp):
-    """(niveau, XP faite dans ce niveau, XP qu'il faut pour passer au suivant)."""
-    niveau = 0
-    while xp >= xp_pour_passer(niveau):
-        xp -= xp_pour_passer(niveau)
-        niveau += 1
-    return niveau, xp, xp_pour_passer(niveau)
-
-
-def role_de_niveau(niveau):
-    """Le nom du rôle de niveau à avoir (celui du plus haut palier atteint), ou None."""
-    paliers = [palier for palier in ROLES_NIVEAU if niveau >= palier]
-    return ROLES_NIVEAU[max(paliers)] if paliers else None
-
-
-def roles_de_niveau():
-    return [etat.roles[nom] for nom in ROLES_NIVEAU.values() if nom in etat.roles]
-
-
-async def synchroniser_niveau(membre, niveau):
-    """Donne au membre le rôle de son niveau et lui retire les autres : seul NBot les donne."""
-    voulu = None if membre.bot else etat.roles.get(role_de_niveau(niveau))
-    en_trop = [r for r in membre.roles if r in roles_de_niveau() and r != voulu]
-    try:
-        if en_trop:
-            await membre.remove_roles(*en_trop, reason="Les rôles de niveau sont donnés par NBot")
-        if voulu is not None and voulu not in membre.roles:
-            await membre.add_roles(voulu, reason=f"Niveau {niveau}")
-    except discord.HTTPException:
-        print(f"⚠️ impossible de mettre à jour le rôle de niveau de {membre.display_name}")
-
-
-async def synchroniser_niveaux(guild):
-    """Au démarrage en ligne : chacun a le rôle de son niveau (aucun appel si c'est déjà le cas)."""
-    xp = charger_classement().get("xp", {})
-    for membre in guild.members:
-        await synchroniser_niveau(membre, niveau_de(xp.get(str(membre.id), 0))[0])
-
-
-def salon_d_annonce(salon):
-    """Où annoncer un nouveau niveau : dans le salon du message s'il est fait pour discuter ;
-    sinon (lecture seule, propositions, vocal, fil, XP gagnée en vocal) dans #💬・général."""
-    for le_salon, _, cfg in etat.salons.values():
-        if (salon is not None and le_salon.id == salon.id and cfg["type"] == "texte"
-                and not cfg.get("lecture_seule") and cfg["nom"] not in (SALON_PROPOSITIONS, SALON_LOGS)):
-            return le_salon
-    return salon_de(SALON_GENERAL)
-
-
-async def ajouter_xp(gains, salon=None):
-    """Ajoute l'XP gagnée ({id du membre: xp}), donne les rôles de niveau et annonce les nouveaux
-    niveaux, sans ping."""
-    donnees = charger_classement()
-    xp = donnees.setdefault("xp", {})
-    montees = []  # (id, ancien niveau, nouveau niveau)
-    for membre_id, gain in gains.items():
-        avant = xp.get(str(membre_id), 0)
-        xp[str(membre_id)] = avant + gain
-        ancien, nouveau = niveau_de(avant)[0], niveau_de(avant + gain)[0]
-        if nouveau > ancien:
-            montees.append((membre_id, ancien, nouveau))
-    try:
-        sauver_classement(donnees)
-    except OSError as erreur:
-        print(f"⚠️ XP pas enregistrée dans aura.json : {erreur}")
-        return
-    for membre_id, ancien, nouveau in montees:
-        membre = etat.guild.get_member(membre_id)
-        if membre is None:
-            continue
-        await synchroniser_niveau(membre, nouveau)
-        ou = salon_d_annonce(salon)
-        if not ANNONCE_NIVEAU or ou is None:
-            continue
-        role = role_de_niveau(nouveau)
-        bonus = f" Nouveau rôle : **{role}**" if role != role_de_niveau(ancien) else ""
-        try:
-            await ou.send(f"🎉 {membre.mention} passe **niveau {nouveau}** !{bonus}",
-                          allowed_mentions=discord.AllowedMentions.none())
-        except discord.HTTPException:
-            pass
-
-
-async def xp_du_message(message):
-    """Un message rapporte de l'XP, une fois par minute au plus par membre."""
-    if monotonic() - derniers_xp.get(message.author.id, float("-inf")) < 60:
-        return
-    derniers_xp[message.author.id] = monotonic()
-    await ajouter_xp({message.author.id: random.randint(*XP_MESSAGE)}, message.channel)
-
-
-async def xp_du_vocal():
-    """Chaque minute : XP_VOCAL à ceux qui sont en vocal à au moins 2 (sans sourdine, hors salon AFK)."""
-    afk = etat.guild.afk_channel
-    gains = {}
-    for salon in etat.guild.voice_channels:
-        if afk is not None and salon.id == afk.id:
-            continue
-        presents = [m for m in salon.members
-                    if not m.bot and not (m.voice is not None and (m.voice.self_deaf or m.voice.deaf))]
-        if len(presents) >= 2:
-            gains.update({m.id: XP_VOCAL for m in presents})
-    if gains:
-        await ajouter_xp(gains)
-
-
 # ── Carte d'aura (/aura) ─────────────────────────────────────────────────
 
 def rang_texte(rang):
@@ -1801,14 +1658,9 @@ def nombre(n):
     return f"{n:,}".replace(",", " ")  # espace fine insécable : le nombre n'est jamais coupé
 
 
-def barre(fait, total, cases=10):
-    pleines = min(cases, fait * cases // total) if total else cases
-    return "▰" * pleines + "▱" * (cases - pleines)
-
-
 def carte_aura(membre, donnees):
     """La carte d'aura d'un membre : légende, aura et rang de la saison, victoires, défis du jour
-    gagnés, niveau et palmarès."""
+    gagnés et palmarès."""
     moi = str(membre.id)
     lignes = []
     legende = etat.roles.get(ROLE_LEGENDE)
@@ -1828,8 +1680,6 @@ def carte_aura(membre, donnees):
         lignes.append(f"🏆 {saison} : " + " · ".join(details))
     else:
         lignes.append(f"🏆 {saison} : pas encore d'aura")
-    niveau, fait, total = niveau_de(donnees.get("xp", {}).get(moi, 0))
-    lignes.append(f"⭐ Niveau **{niveau}** {barre(fait, total)} {nombre(fait)} / {nombre(total)} XP")
     podiums = []
     for finie in reversed(donnees["palmares"]):  # du plus récent au plus ancien
         for membre_id, aura in finie["podium"]:
@@ -1844,7 +1694,7 @@ def carte_aura(membre, donnees):
     return carte
 
 
-@arbre.command(name="aura", description="Ta carte d'aura (ou celle de quelqu'un) : aura, rang, victoires, niveau")
+@arbre.command(name="aura", description="Ta carte d'aura (ou celle de quelqu'un) : aura, rang, victoires, palmarès")
 @discord.app_commands.describe(membre="De qui voir la carte (la tienne si tu laisses vide)")
 async def commande_aura(interaction: discord.Interaction, membre: Optional[discord.Member] = None):
     if not etat.pret:
@@ -2157,10 +2007,10 @@ async def clic_je_viens(interaction):
 # ── Veille (chaque minute) et passage en ligne ───────────────────────────
 
 async def tour_de_veille():
-    """Ce que NBot vérifie chaque minute : saison, défi du jour, anniversaires, XP du vocal. Un
-    souci dans l'un n'empêche pas les autres."""
+    """Ce que NBot vérifie chaque minute : saison, défi du jour, anniversaires. Un souci dans l'un
+    n'empêche pas les autres."""
     for tache in (lambda: changer_de_saison_si_besoin(etat.guild, etat.roles, etat.salons),
-                  gerer_defi_du_jour, souhaiter_anniversaires, xp_du_vocal):
+                  gerer_defi_du_jour, souhaiter_anniversaires):
         try:
             await tache()
         except Exception:
@@ -2175,13 +2025,12 @@ async def veiller():
 
 
 async def passer_en_ligne(guild, roles, salons, postes):
-    """Après la configuration, si NBot reste allumé : commandes, boutons, rôles de niveau, veille."""
+    """Après la configuration, si NBot reste allumé : commandes, boutons, veille."""
     etat.guild, etat.roles, etat.salons = guild, roles, salons
     etat.msg_classement = postes.get(SALON_CLASSEMENT)
     etat.pret = True
     await synchroniser_commandes(guild)
     client.add_view(vue_lfg())  # les boutons « Je viens » déjà postés marchent encore après un redémarrage
-    await synchroniser_niveaux(guild)
     etat.veille = asyncio.create_task(veiller())
 
 
@@ -2304,10 +2153,6 @@ async def on_member_update(avant, apres):
     if legende is not None and (legende in avant.roles) != (legende in apres.roles):
         # quelqu'un a donné ou retiré le rôle à la main : seul NBot décide qui l'a, il remet en ordre
         await synchroniser_legende(apres.guild, etat.roles, charger_classement())
-    if any((role in avant.roles) != (role in apres.roles) for role in roles_de_niveau()):
-        # pareil pour les rôles de niveau : NBot remet celui du vrai niveau du membre
-        xp = charger_classement().get("xp", {}).get(str(apres.id), 0)
-        await synchroniser_niveau(apres, niveau_de(xp)[0])
     if not actif(apres.guild.id):
         return
     ajoutes = [r for r in apres.roles if r not in avant.roles]
@@ -2438,7 +2283,7 @@ async def on_ready():
             await client.close()
             return
         await passer_en_ligne(guild, roles, salons, postes)
-        print(f"\n🛡️  NBot en ligne : /battle, /aura, /lfg, /anniversaire, niveaux"
+        print(f"\n🛡️  NBot en ligne : /battle, /aura, /lfg, /anniversaire"
               f"{', défi du jour à ' + str(DEFI_JOUR_HEURE) + 'h' if DEFI_DU_JOUR else ''}, 👍/👎 sous les "
               f"propositions{', historique dans #logs' if HISTORIQUE_NBOT else ''}. "
               + ("Hébergé : il reste en ligne 24h/24." if HEBERGE else

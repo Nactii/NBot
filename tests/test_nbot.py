@@ -1,5 +1,5 @@
 """Tests hors ligne de NBot : battles, duels, /battle, classement, saisons, rôle de légende,
-garde des droits, historique, niveaux, /aura, défi du jour, anniversaires, /lfg, veille
+garde des droits, historique, /aura, défi du jour, anniversaires, /lfg, veille (et plus de niveaux)
 (faux discord.py, aucun réseau, rien n'est écrit à côté du vrai script).
 Usage, depuis le dossier du dépôt : py -I tests/test_nbot.py   (ou python3 -I tests/test_nbot.py)
 Pour tester un autre fichier : py -I tests/test_nbot.py chemin/vers/setup_serveur.py"""
@@ -28,7 +28,6 @@ S.FICHIER_AURA = os.path.join(tempfile.mkdtemp(), "aura.json")  # jamais à côt
 vraie_saison, vrai_maintenant = S.saison_actuelle, S.maintenant
 S.saison_actuelle = lambda: "2026-12"
 vrai_sleep = asyncio.sleep
-vrai_xp_du_message = S.xp_du_message
 compte = 0
 
 
@@ -81,20 +80,15 @@ for type_ in ("texte", "vocal"):
                 verifie("'" not in cfg["nom"] and " " not in cfg["nom"] and cfg["nom"] == cfg["nom"].lower(), cfg["nom"])
 cles_roles = [S.cle(n) for r in S.ROLES for n in [r["nom"], *r.get("avant", [])]]
 verifie(len(cles_roles) == len(set(cles_roles)), cles_roles)
-# nouveautés : salon des anniversaires, /lfg dans Gaming, rôles de niveau, accueil, thèmes du défi
+# nouveautés : salon des anniversaires, /lfg dans Gaming, pas de rôles de niveau, accueil, thèmes du défi
 verifie(noms_disc.index(S.SALON_ANNIVERSAIRES) == noms_disc.index(S.SALON_PROPOSITIONS) + 1, noms_disc)
 anniv_cfg = next(s for s in disc["salons"] if s["nom"] == S.SALON_ANNIVERSAIRES)
 verifie(not anniv_cfg["lecture_seule"] and not anniv_cfg["prive"] and "/anniversaire" in anniv_cfg["sujet"], anniv_cfg)
 gaming_cfg = next(c for c in S.CATEGORIES if c["nom"] == S.CATEGORIE_GAMING)
 verifie(gaming_cfg["prive"] == [S.ROLE_GAMING, S.ROLE_BOTS]
         and sum("/lfg" in (s.get("sujet") or "") for s in gaming_cfg["salons"]) == 2, gaming_cfg)
-noms_niveau = [S.ROLES_NIVEAU[p] for p in sorted(S.ROLES_NIVEAU, reverse=True)]
-verifie(noms_roles[noms_roles.index(S.ROLE_BOTS) + 1:noms_roles.index(S.ROLE_MEMBRE)] == noms_niveau, noms_roles)
-for cfg in S.ROLES:
-    if cfg["nom"] in noms_niveau:
-        verifie(cfg["droits"] == discord.Permissions.none() and not cfg["a_part"] and not cfg["mentionnable"]
-                and cfg["couleur"] == 0, cfg)
-verifie(all(nom not in roles for *_, roles in S.QUESTION_ARRIVEE["choix"] for nom in noms_niveau), "onboarding")
+verifie(noms_roles[noms_roles.index(S.ROLE_BOTS) + 1] == S.ROLE_MEMBRE and not any("Niveau" in n for n in noms_roles)
+        and not hasattr(S, "ROLES_NIVEAU"), "plus de rôles de niveau")
 bienvenue = S.MESSAGES[S.SALON_BIENVENUE]
 verifie("/anniversaire" in bienvenue and f"#{S.SALON_BATTLE}" in bienvenue and "/aura" in bienvenue, bienvenue)
 verifie(len(S.THEMES_DEFI_JOUR) >= 11 and len(set(S.THEMES_DEFI_JOUR)) == len(S.THEMES_DEFI_JOUR), "thèmes")
@@ -273,12 +267,6 @@ S.etat.salons = {nom: (salon, *config_du_salon(nom)) for nom, salon in [
     (S.SALON_CLASSEMENT, CLASSEMENT), (S.SALON_LOGS, LOGS), (S.SALON_ANNIVERSAIRES, ANNIV),
     ("🕹️・autres-jeux", JEUX)]}
 
-
-async def sans_xp(message):
-    pass
-
-
-S.xp_du_message = sans_xp  # les sections 3 à 10 testent les battles ; l'XP est testée en 11
 TABLEAU = Envoye(S.texte_classement(S.charger_classement()), {}, CLASSEMENT)  # posté au lancement
 S.etat.msg_classement = TABLEAU
 
@@ -668,149 +656,19 @@ async def tapees():
 asyncio.run(tapees())
 print("10. défis, égalités, !battle tapé : OK")
 
-# ── 11. Niveaux ─────────────────────────────────────────────────────────────
-S.xp_du_message = vrai_xp_du_message
-NIV = {palier: Role(8000 + palier, nom, SERVEUR) for palier, nom in S.ROLES_NIVEAU.items()}
-S.etat.roles.update({role.name: role for role in NIV.values()})
-verifie([S.xp_pour_passer(n) for n in range(5)] == [100, 155, 220, 295, 380], "paliers d'XP")
-verifie(S.niveau_de(0) == (0, 0, 100) and S.niveau_de(99) == (0, 99, 100) and S.niveau_de(100) == (1, 0, 155)
-        and S.niveau_de(1149) == (4, 379, 380) and S.niveau_de(1150) == (5, 0, 475), "niveaux")
-verifie([S.role_de_niveau(n) for n in (0, 4, 5, 19, 20, 49, 50, 99)]
-        == [None, None, S.ROLES_NIVEAU[5], S.ROLES_NIVEAU[10], S.ROLES_NIVEAU[20], S.ROLES_NIVEAU[30],
-            S.ROLES_NIVEAU[50], S.ROLES_NIVEAU[50]], "rôle de chaque niveau")
-temps = [1000.0]
-S.monotonic = lambda: temps[0]
-vrai_randint = S.random.randint
-S.random.randint = lambda a, b: 20
-ecrire({"saison": "2026-12", "scores": {}, "palmares": []})
-for salon in (GENERAL, ARENE, PROPOS, CLASSEMENT):
+# ── 11. Niveaux retirés (Nactimel n'en veut pas) ────────────────────────────
+verifie(not any(hasattr(S, nom) for nom in ("xp_du_message", "xp_du_vocal", "ajouter_xp", "synchroniser_niveaux",
+                                             "niveau_de", "barre")), "plus de code de niveaux")
+ecrire({"saison": "2026-12", "scores": {}, "palmares": [], "xp": {"11": 1140}})  # reste de l'ancienne version
+for salon in (GENERAL, PROPOS, ARENE):
     salon.envois.clear()
     salon.messages.clear()
-for membre in M.values():
-    membre.roles = []
-S.derniers_xp.clear()
-
-
-def ecrit(auteur, salon=GENERAL, contenu="salut", avance=0):
-    temps[0] += avance
-    message = Msg(contenu, auteur, salon=salon)
-    asyncio.run(S.on_message(message))
-    return message
-
-
-def change_xp(**xp):
-    donnees = lire()
-    donnees.setdefault("xp", {}).update(xp)
-    ecrire(donnees)
-
-
-ecrit(ALICE)
-verifie(lire()["xp"] == {"11": 20}, lire())
-ecrit(ALICE, avance=30)
-verifie(lire()["xp"] == {"11": 20}, "une seule fois par minute")
-ecrit(ALICE, avance=31)
-verifie(lire()["xp"] == {"11": 40} and GENERAL.envois == [], "pas encore de niveau : pas d'annonce")
-change_xp(**{"11": 90})
-ecrit(ALICE, avance=61)
-verifie(GENERAL.envois == ["🎉 <@11> passe **niveau 1** !"] and M[ALICE.id].roles == []
-        and GENERAL.messages[-1].kw["allowed_mentions"].users is False, GENERAL.envois)
-change_xp(**{"11": 1140})
-ecrit(ALICE, salon=CLASSEMENT, avance=61)  # salon en lecture seule : annonce dans #général
-verifie(GENERAL.envois[-1] == f"🎉 <@11> passe **niveau 5** ! Nouveau rôle : **{S.ROLES_NIVEAU[5]}**"
-        and CLASSEMENT.envois == [] and M[ALICE.id].roles == [NIV[5]], GENERAL.envois)
-M[BOB.id].roles = [NIV[5], GAMING]
-change_xp(**{"12": 4660})
-ecrit(BOB, salon=ARENE, contenu="gg")  # 4 680 XP : niveau 10, annoncé dans le salon du message
-verifie(ARENE.envois == [f"🎉 <@12> passe **niveau 10** ! Nouveau rôle : **{S.ROLES_NIVEAU[10]}**"], ARENE.envois)
-verifie(M[BOB.id].roles == [GAMING, NIV[10]], M[BOB.id].roles)
-change_xp(**{"13": 95})
-p = ecrit(CAROL, salon=PROPOS, contenu="Idée : un salon dessin")  # propositions : annonce dans #général
-verifie(GENERAL.envois[-1] == "🎉 <@13> passe **niveau 1** !" and PROPOS.envois == []
-        and p.reactions_ajoutees == ["👍", "👎"], (GENERAL.envois, p.reactions_ajoutees))
-S.ANNONCE_NIVEAU = False
-change_xp(**{"14": 1140})
-nb = len(GENERAL.envois)
-ecrit(DAVE)
-verifie(len(GENERAL.envois) == nb and M[DAVE.id].roles == [NIV[5]], "sans annonce, le rôle est quand même donné")
-S.ANNONCE_NIVEAU = True
-vrai_ajouter_xp = S.ajouter_xp
-
-
-async def panne_xp(gains, salon=None):
-    raise OSError("disque plein")
-
-
-S.ajouter_xp = panne_xp
-with contextlib.redirect_stderr(io.StringIO()) as erreurs:
-    p = ecrit(ERIN, salon=PROPOS, contenu="Idée", avance=61)
-S.ajouter_xp = vrai_ajouter_xp
-verifie(p.reactions_ajoutees == ["👍", "👎"] and "disque plein" in erreurs.getvalue(), "un souci d'XP ne bloque rien")
-
-# XP du vocal
-for membre in M.values():
-    membre.voice = NS(self_deaf=False, deaf=False)
-M[ERIN.id].voice = NS(self_deaf=True, deaf=False)
-bot_vocal = Membre(NS(id=6, bot=True, mention="<@6>"))
-AFK = NS(id=604, members=[M[FRANK.id], M[GINA.id]])
-SERVEUR.afk_channel = AFK
-SERVEUR.voice_channels = [NS(id=601, members=[M[ALICE.id], M[BOB.id], bot_vocal]),
-                          NS(id=602, members=[M[CAROL.id], bot_vocal]),  # seule avec un bot
-                          NS(id=603, members=[M[DAVE.id], M[ERIN.id]]),  # Erin en sourdine : Dave est seul
-                          AFK]
-avant_vocal = dict(lire()["xp"])
-asyncio.run(S.xp_du_vocal())
-apres_vocal = lire()["xp"]
-verifie({k: v - avant_vocal.get(k, 0) for k, v in apres_vocal.items() if v != avant_vocal.get(k, 0)}
-        == {"11": 10, "12": 10}, (avant_vocal, apres_vocal))
-SERVEUR.voice_channels = [NS(id=602, members=[M[CAROL.id]])]
-with open(S.FICHIER_AURA, encoding="utf-8") as f:
-    contenu_avant = f.read()
-asyncio.run(S.xp_du_vocal())
-with open(S.FICHIER_AURA, encoding="utf-8") as f:
-    verifie(f.read() == contenu_avant, "personne à deux en vocal : rien d'écrit")
-change_xp(**{"17": 4670})
-SERVEUR.voice_channels = [NS(id=605, members=[M[FRANK.id], M[GINA.id]])]
-asyncio.run(S.xp_du_vocal())  # niveau gagné en vocal : annoncé dans #général
-verifie(GENERAL.envois[-1] == f"🎉 <@17> passe **niveau 10** ! Nouveau rôle : **{S.ROLES_NIVEAU[10]}**"
-        and M[GINA.id].roles == [NIV[10]], GENERAL.envois[-1])
-
-# rôle de niveau donné ou retiré à la main : NBot remet le bon
-S.asyncio.sleep = sleep_rapide
-SERVEUR.audit = [NS(user=NS(id=12, mention="<@12>"), target=NS(id=DAVE.id), reason=None,
-                    created_at=discord.utils.utcnow())]
-dave = M[DAVE.id]
-
-
-def photo(membre):
-    """Le membre tel que Discord l'envoie dans l'événement : ses rôles ne bougent qu'à la mise à jour suivante."""
-    return NS(roles=list(membre.roles), id=membre.id, bot=False, mention=membre.mention, guild=SERVEUR, nick=None,
-              name="dave", display_name="dave", add_roles=membre.add_roles, remove_roles=membre.remove_roles)
-
-
-avant = photo(dave)
-dave.roles.append(NIV[50])  # un admin lui donne 🌌 Niveau 50 à la main
-asyncio.run(S.on_member_update(avant, photo(dave)))
-verifie(dave.roles == [NIV[5]] and f"+{S.ROLES_NIVEAU[50]} par <@12>" in LOGS.envois[-1], (dave.roles, LOGS.envois[-1]))
-avant = photo(dave)
-dave.roles.remove(NIV[5])  # ou lui retire son rôle
-asyncio.run(S.on_member_update(avant, photo(dave)))
-verifie(dave.roles == [NIV[5]], "rôle de niveau remis")
-S.asyncio.sleep = vrai_sleep
-
-# au démarrage : chacun a le rôle de son niveau, sans appel inutile
-M[FRANK.id].roles = [NIV[10], GAMING]  # 10 XP : rôle en trop
-M[GINA.id].roles = []                  # niveau 10 : rôle manquant
-robot = Membre(UN_BOT, roles=[NIV[5]])
-SERVEUR.membres[UN_BOT.id] = robot
-asyncio.run(S.synchroniser_niveaux(SERVEUR))
-verifie(M[FRANK.id].roles == [GAMING] and M[GINA.id].roles == [NIV[10]] and robot.roles == [],
-        (M[FRANK.id].roles, M[GINA.id].roles, robot.roles))
-appels = sum(m.appels for m in M.values())
-asyncio.run(S.synchroniser_niveaux(SERVEUR))
-verifie(sum(m.appels for m in M.values()) == appels, "relancé sans changement : aucun appel")
-del SERVEUR.membres[UN_BOT.id]
-S.random.randint = vrai_randint
-print("11. niveaux : OK")
+asyncio.run(S.on_message(Msg("salut", ALICE, salon=GENERAL)))
+p = Msg("Idée : un salon dessin", BOB, salon=PROPOS)
+asyncio.run(S.on_message(p))
+verifie(lire()["xp"] == {"11": 1140} and GENERAL.envois == [] and PROPOS.envois == []
+        and p.reactions_ajoutees == ["👍", "👎"], (lire(), GENERAL.envois))
+print("11. niveaux retirés : OK")
 
 # ── 12. Carte /aura ─────────────────────────────────────────────────────────
 ecrire({"saison": "2026-12",
@@ -819,7 +677,9 @@ ecrire({"saison": "2026-12",
         "palmares": [{"saison": "2026-10", "podium": [["12", 50], ["11", 30]]},
                      {"saison": "2026-11", "podium": [["11", 90], ["13", 90], ["14", 10]]}],
         "xp": {"11": 1160, "12": 4680}})
-M[ALICE.id].roles = [LEGENDE, NIV[5]]
+for membre in M.values():
+    membre.roles = []
+M[ALICE.id].roles = [LEGENDE]
 FINE = " "
 
 
@@ -835,22 +695,18 @@ verifie(i.response.messages == [(None, False)] and embed.title == "✨ Carte d'a
         and embed.thumbnail == "https://cdn.discordapp.com/avatars/11.png" and embed.colour == 0x1ABC9C, embed.title)
 verifie(embed.description == f"**{S.ROLE_LEGENDE}**\n"
                              f"🏆 Saison de décembre 2026 : 🥇 1er · **1{FINE}234** aura · 2 victoires · 1 défi du jour\n"
-                             "⭐ Niveau **5** ▱▱▱▱▱▱▱▱▱▱ 10 / 475 XP\n"
                              "🏅 Palmarès : 🥇 novembre 2026 · 🥈 octobre 2026", embed.description)
 i = carte(ALICE, GENERAL, M[BOB.id])
 verifie(i.response.messages == [(None, True)], "hors de la battle : visible par toi seul")
 verifie(i.response.kw[0]["embed"].description == f"🏆 Saison de décembre 2026 : 🥇 1er · **1{FINE}234** aura\n"
-                                                 f"⭐ Niveau **10** ▱▱▱▱▱▱▱▱▱▱ 5 / 1{FINE}100 XP\n"
                                                  "🏅 Palmarès : 🥇 octobre 2026", i.response.kw[0]["embed"].description)
 i = carte(BOB, membre=M[CAROL.id])
 verifie(i.response.kw[0]["embed"].description == "🏆 Saison de décembre 2026 : 🥉 3e · **40** aura\n"
-                                                 "⭐ Niveau **0** ▱▱▱▱▱▱▱▱▱▱ 0 / 100 XP\n"
                                                  "🏅 Palmarès : 🥇 novembre 2026", i.response.kw[0]["embed"].description)
 i = carte(ERIN)
-verifie(i.response.kw[0]["embed"].description == "🏆 Saison de décembre 2026 : pas encore d'aura\n"
-                                                 "⭐ Niveau **0** ▱▱▱▱▱▱▱▱▱▱ 0 / 100 XP", i.response.kw[0]["embed"].description)
-verifie(S.barre(50, 155) == "▰▰▰▱▱▱▱▱▱▱" and S.barre(154, 155) == "▰▰▰▰▰▰▰▰▰▱" and S.rang_texte(4) == "4e"
-        and S.nombre(1234567) == f"1{FINE}234{FINE}567", "barre, rang, nombres")
+verifie(i.response.kw[0]["embed"].description == "🏆 Saison de décembre 2026 : pas encore d'aura",
+        i.response.kw[0]["embed"].description)
+verifie(S.rang_texte(4) == "4e" and S.nombre(1234567) == f"1{FINE}234{FINE}567", "rang, nombres")
 i = interaction(M[ALICE.id], ARENE)
 asyncio.run(S.commande_aura(i, UN_BOT))
 verifie(i.response.messages == [("🤖 Les bots n'ont pas d'aura (enfin… presque).", True)], i.response.messages)
@@ -1069,7 +925,8 @@ class PostLFG:
         self.reponses.append((contenu, kw))
 
 
-temps[0] = 50_000.0
+temps = [50_000.0]
+S.monotonic = lambda: temps[0]
 S.derniers_lfg.clear()
 i = interaction(M[ALICE.id], GENERAL)
 asyncio.run(S.commande_lfg(i, "LoL", 2))
@@ -1160,13 +1017,13 @@ def note(nom, plante=False):
     return tache
 
 
-vraies_taches = (S.changer_de_saison_si_besoin, S.gerer_defi_du_jour, S.souhaiter_anniversaires, S.xp_du_vocal)
-S.changer_de_saison_si_besoin, S.gerer_defi_du_jour, S.souhaiter_anniversaires, S.xp_du_vocal = (
-    note("saison"), note("défi", plante=True), note("anniversaires"), note("vocal"))
+vraies_taches = (S.changer_de_saison_si_besoin, S.gerer_defi_du_jour, S.souhaiter_anniversaires)
+S.changer_de_saison_si_besoin, S.gerer_defi_du_jour, S.souhaiter_anniversaires = (
+    note("saison"), note("défi", plante=True), note("anniversaires"))
 with contextlib.redirect_stderr(io.StringIO()) as erreurs:
     asyncio.run(S.tour_de_veille())
-S.changer_de_saison_si_besoin, S.gerer_defi_du_jour, S.souhaiter_anniversaires, S.xp_du_vocal = vraies_taches
-verifie(appels_veille == ["saison", "défi", "anniversaires", "vocal"] and "boum" in erreurs.getvalue(), appels_veille)
+S.changer_de_saison_si_besoin, S.gerer_defi_du_jour, S.souhaiter_anniversaires = vraies_taches
+verifie(appels_veille == ["saison", "défi", "anniversaires"] and "boum" in erreurs.getvalue(), appels_veille)
 attentes, tours = [], []
 
 
@@ -1204,7 +1061,6 @@ S.veiller = fausse_veille
 S.arbre.erreur = None
 S.client.vues.clear()
 S.etat.pret = False
-M[FRANK.id].roles = [NIV[20]]  # 10 XP : retiré au démarrage
 sortie = []
 S.print = lambda *a, **k: sortie.append(" ".join(map(str, a)))
 asyncio.run(S.passer_en_ligne(SERVEUR, S.etat.roles, S.etat.salons, {S.SALON_CLASSEMENT: TABLEAU}))
@@ -1215,6 +1071,5 @@ verifie(S.etat.pret and S.etat.guild is SERVEUR and S.etat.msg_classement is TAB
 verifie(len(S.client.vues) == 1 and S.client.vues[0].children[0].custom_id == "nbot:lfg", S.client.vues)
 verifie(S.arbre.synchros[-1] is SERVEUR and all(c in sortie[-1] for c in ("/battle", "/aura", "/lfg", "/anniversaire")),
         sortie)
-verifie(M[FRANK.id].roles == [], M[FRANK.id].roles)
 print("16. veille et démarrage en ligne : OK")
 print(f"\nTout est bon : {compte} vérifications.")

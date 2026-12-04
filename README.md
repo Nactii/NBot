@@ -5,7 +5,7 @@ Discord (rôles, salons, permissions, messages, AutoMod…), puis il reste en li
 
 - battles et duels d'aura (`/battle`), avec un classement par saisons et un rôle pour le n°1 ;
 - un défi du jour à 18 h, qui rapporte de l'aura au gagnant ;
-- des niveaux (XP en écrivant et en vocal) avec des rôles de niveau, et la carte `/aura` ;
+- la carte `/aura` : l'aura, le rang, les victoires et le palmarès de chacun ;
 - `/lfg` pour chercher des joueurs dans la section Gaming, avec un bouton « Je viens » ;
 - les anniversaires (`/anniversaire`), souhaités à 9 h dans #🎂・anniversaires ;
 - historique dans #logs (messages supprimés ou modifiés, arrivées, départs, sanctions…) ;
@@ -33,7 +33,7 @@ docker run -d --name nbot --restart unless-stopped --env-file .env -v nbot-donne
   exemple), tout est fait en double.
 - **Mise à jour** : `git pull`, puis `docker compose up -d --build`. Au démarrage, le script
   réapplique la configuration du serveur Discord.
-- **Données** : tout est dans le volume, en `/data/aura.json` (classement, palmarès, XP,
+- **Données** : tout est dans le volume, en `/data/aura.json` (classement, palmarès,
   anniversaires, défi du jour en cours). Ne le supprime pas. Pour reprendre celui de Nactimel :
   `docker cp aura.json nbot:/data/aura.json`, puis `docker compose restart`.
 - **Heures** : les saisons (chaque mois), le défi du jour (18 h) et les anniversaires (9 h) sont à
