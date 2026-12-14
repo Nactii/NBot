@@ -4,6 +4,7 @@ garde des droits, historique, /aura, défi du jour, anniversaires, /lfg, veille 
 Usage, depuis le dossier du dépôt : py -I tests/test_nbot.py   (ou python3 -I tests/test_nbot.py)
 Pour tester un autre fichier : py -I tests/test_nbot.py chemin/vers/setup_serveur.py"""
 import asyncio
+import types
 import contextlib
 import datetime as dt
 import importlib.util
@@ -1081,11 +1082,25 @@ MATIN = Salon(506)
 S.etat.salons[S.SALON_MATIN] = (MATIN, *config_du_salon(S.SALON_MATIN))
 cfg_matin = config_du_salon(S.SALON_MATIN)
 verifie(cfg_matin[0]["nom"] == "💬 DISCUSSIONS" and cfg_matin[1]["lecture_seule"], cfg_matin)
+deja_cree = types.SimpleNamespace(name="☀・bonjour", id=77, category_id=None)  # Discord peut ôter le U+FE0F
+verifie(S.SALON_MATIN == "☀️・happiness" and S.chercher([deja_cree], cfg_matin[1], set()) is deja_cree
+        and not S.meme_nom(deja_cree.name, S.SALON_MATIN) and S.meme_nom("☀・happiness", S.SALON_MATIN),
+        "l'ancien ☀️・bonjour est renommé, pas recréé à côté")
 tout = len(S.PHRASES_MATIN) + len(S.CITATIONS_MATIN)
 debut = dt.date(2026, 12, 15)
 jours = [debut + dt.timedelta(days=k) for k in range(3 * tout)]
 mots = [S.mot_du_jour(j) for j in jours]
 verifie(all(m != n for m, n in zip(mots, mots[1:])), "jamais deux fois de suite la même")
+trente_ans = [S.mot_du_jour(debut + dt.timedelta(days=k)) for k in range(365 * 30)]
+verifie(all(m != n for m, n in zip(trente_ans, trente_ans[1:])), "pas de doublon entre deux tours")
+titres = [S.texte_matin(debut + dt.timedelta(days=k)).split("\n")[0] for k in range(14)]
+verifie("Bon courage pour cette journée !" in S.SALUTS_MATIN
+        and {f"☀️ **{s}**" for s in S.SALUTS_MATIN} == set(titres)
+        and all(a != b for a, b in zip(titres, titres[1:]))
+        and not any(nom in titre for titre in titres
+                    for nom in ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")),
+        titres)  # Nactimel : « Bon courage pour cette journée ! », pas « Bonjour et bon mercredi… »
+verifie(not any("ourage" in p for p in S.PHRASES_MATIN), "le titre dit déjà « bon courage »")
 tour0 = [S.mot_du_jour(dt.date.fromordinal(o)) for o in range((debut.toordinal() // tout) * tout,
                                                               (debut.toordinal() // tout + 1) * tout)]
 verifie(len(set(tour0)) == tout, "toutes passent avant qu'une revienne")
@@ -1103,8 +1118,9 @@ matin(2026, 12, 15, 5, 59)
 verifie(MATIN.envois == [], "avant 6h : rien")
 matin(2026, 12, 15, 6, 0)  # un mardi
 phrase, auteur = S.mot_du_jour(dt.date(2026, 12, 15))
-verifie(MATIN.envois == [S.texte_matin(dt.date(2026, 12, 15))] and phrase in MATIN.envois[0]
-        and MATIN.envois[0].startswith("☀️ **Bonjour et bon mardi tout le monde !**")
+verifie(MATIN.envois == [S.texte_matin(dt.date(2026, 12, 15))]
+        and MATIN.envois[0].startswith("☀️ **") and MATIN.envois[0].endswith(f"> {phrase}" if not auteur
+                                                                         else f"> — *{auteur}*")
         and MATIN.messages[0].kw["allowed_mentions"].users is False, MATIN.envois)
 verifie(lire()["matin_fait"] == "2026-12-15", lire())
 matin(2026, 12, 15, 7, 0)
@@ -1114,7 +1130,7 @@ verifie(len(MATIN.envois) == 1, "une seule fois par jour, même après un redém
 matin(2026, 12, 21, 13, 0)  # NBot revient après midi : pas de « bonjour » l'après-midi
 verifie(len(MATIN.envois) == 1, "pas de rattrapage après midi")
 matin(2026, 12, 21, 11, 30)  # lundi, rattrapé le matin
-verifie(MATIN.envois[-1].startswith("☀️ **Courage pour ce lundi tout le monde !**"), MATIN.envois[-1])
+verifie(MATIN.envois[-1] == S.texte_matin(dt.date(2026, 12, 21)), MATIN.envois[-1])
 cite = next(j for j in jours if S.mot_du_jour(j)[1])
 verifie(f"> — *{S.mot_du_jour(cite)[1]}*" in S.texte_matin(cite), S.texte_matin(cite))
 MATIN.panne = True
@@ -1128,5 +1144,12 @@ S.MOT_DU_MATIN = False
 matin(2026, 12, 23, 6, 0)
 verifie(len(MATIN.envois) == 3, "désactivé")
 S.MOT_DU_MATIN = True
+vrais_saluts, vraies_phrases, vraies_citations = S.SALUTS_MATIN, S.PHRASES_MATIN, S.CITATIONS_MATIN
+S.SALUTS_MATIN = []
+verifie(S.texte_matin(debut).startswith("☀️ **Bon courage pour cette journée !**"), "liste de titres vide")
+S.PHRASES_MATIN, S.CITATIONS_MATIN = [], []
+matin(2026, 12, 24, 6, 0)
+verifie(len(MATIN.envois) == 3, "listes vides : rien, sans planter")
+S.SALUTS_MATIN, S.PHRASES_MATIN, S.CITATIONS_MATIN = vrais_saluts, vraies_phrases, vraies_citations
 print("17. mot du matin : OK")
 print(f"\nTout est bon : {compte} vérifications.")

@@ -164,12 +164,15 @@ Règles voulues par le propriétaire
     par membre toutes les LFG_ATTENTE s. L'équipe est relue dans l'embed du message (rien n'est
     stocké). Les textes tapés sont limités à 40 caractères et refusés s'ils contiennent un lien,
     une invitation, un site -18 (SITES_18) ou @everyone/@here (texte_refuse).
-  • Mot du matin (#☀️・bonjour dans DISCUSSIONS, lecture seule, demandé par Nactimel en déc. 2026) :
+  • Mot du matin (#☀️・happiness dans DISCUSSIONS, lecture seule, demandé par Nactimel en déc. 2026 ;
+    d'abord appelé ☀️・bonjour, nom qu'il n'aimait pas : il est dans "avant", donc renommé) :
     chaque jour à MATIN_HEURE (6 h, Paris), une phrase qui donne de la force ou de la joie
     (PHRASES_MATIN) ou une citation avec son auteur (CITATIONS_MATIN : seulement des citations
     dont l'auteur est sûr, pas les fausses attributions qui circulent). mot_du_jour() ne dépend
-    que de la date : toutes passent dans un ordre mélangé avant de revenir. Sans ping. Une fois
-    par jour ("matin_fait" dans aura.json) ; rattrapé au redémarrage seulement avant midi.
+    que de la date : toutes passent dans un ordre mélangé avant de revenir. Titre tiré de
+    SALUTS_MATIN, façon « Bon courage pour cette journée ! » : Nactimel n'aime pas les titres du
+    genre « Bonjour et bon mercredi tout le monde ! » (pas de jour de la semaine). Sans ping. Une
+    fois par jour ("matin_fait" dans aura.json) ; rattrapé au redémarrage seulement avant midi.
   • Anniversaires (#🎂・anniversaires dans DISCUSSIONS, salon demandé par Nactimel) :
     /anniversaire ajouter (jour + mois, JAMAIS l'année : rien sur l'âge) et /anniversaire retirer,
     réponses visibles par le membre seul. Le jour J à ANNIV_HEURE (9 h), NBot souhaite
@@ -381,7 +384,7 @@ SALON_BIENVENUE = "👋・bienvenue"
 SALON_REGLES = "📜・règles"
 SALON_ARRIVEES = "💬・nouveaux-arrivants"  # Discord y annonce aussi les arrivées
 SALON_GENERAL = "💬・général"
-SALON_MATIN = "☀️・bonjour"
+SALON_MATIN = "☀️・happiness"
 SALON_PROPOSITIONS = "💡・propositions"
 SALON_BATTLE = "✨・battle-d’aura"  # apostrophe typographique ’ : Discord refuse l'apostrophe droite '
 SALON_CLASSEMENT = "🏆・classement-aura"
@@ -409,7 +412,7 @@ CATEGORIES = [
     {"nom": "💬 DISCUSSIONS", "salons": [  # ouverte à tous (les questions d'arrivée l'exigent)
         texte(SALON_GENERAL, "Pour parler de tout et de rien"),
         texte(SALON_MATIN, "Chaque matin à 6 h, NBot poste une phrase pour bien commencer la journée ☀️",
-              lecture_seule=True),
+              lecture_seule=True, avant=["☀️・bonjour"]),
         texte("📸・médias", "Images, vidéos, memes…"),
         texte("📱・réseaux-sociaux", "TikTok, Insta, YouTube, Twitch…"),
         texte("💭・autres-sujets", "Tout ce qui ne rentre pas ailleurs"),
@@ -556,12 +559,19 @@ LFG_ATTENTE = 120  # secondes entre deux recherches d'un même membre (anti-spam
 # ANNIV_HEURE (heure de Paris), NBot lui souhaite avec un ping.
 ANNIV_HEURE = 9
 
-# ── Mot du matin ── (dans #☀️・bonjour, NBot en ligne ; heure de Paris)
+# ── Mot du matin ── (dans #☀️・happiness, NBot en ligne ; heure de Paris)
 # Chaque jour à MATIN_HEURE, NBot poste une phrase qui donne de la force ou de la joie, ou une
 # citation avec son auteur. Une différente chaque jour : toutes passent avant qu'une revienne.
 # Si NBot était éteint à 6 h, il la poste à son retour, mais seulement avant midi.
 MOT_DU_MATIN = True
 MATIN_HEURE = 6
+SALUTS_MATIN = [  # le titre du message, un différent chaque jour (pas le jour de la semaine)
+    "Bon courage pour cette journée !",
+    "Plein de courage pour aujourd'hui !",
+    "Force à vous pour cette journée !",
+    "Bonne journée et bon courage à tous !",
+    "Belle journée à vous, et bon courage !",
+]
 PHRASES_MATIN = [  # phrases sans auteur (écrites pour le serveur)
     "Nouvelle journée, nouvelle chance. Vas-y doucement, mais vas-y.",
     "Tu n'as pas besoin d'être parfait aujourd'hui, juste un peu meilleur qu'hier.",
@@ -579,11 +589,11 @@ PHRASES_MATIN = [  # phrases sans auteur (écrites pour le serveur)
     "Rappel du jour : tu as déjà survécu à 100 % de tes mauvais jours.",
     "Fais aujourd'hui ce que ton toi de demain te remerciera d'avoir fait.",
     "Un message à un pote, un compliment, un merci : les petites choses font les grandes journées.",
-    "La motivation va et vient, l'habitude reste. Courage pour aujourd'hui !",
+    "La motivation va et vient, mais l'habitude reste.",
     "Même les étoiles ont besoin de nuit pour briller. Ton moment arrive.",
     "Prends une grande inspiration. C'est parti, tu vas assurer.",
     "Le serveur entier croit en toi aujourd'hui. Oui, toi. 🥛",
-    "Tu as le droit d'être fatigué, pas d'abandonner. Courage !",
+    "Tu as le droit d'être fatigué. Repose-toi s'il le faut, mais n'abandonne pas.",
     "Les meilleurs moments de la journée sont ceux qu'on partage. Passe dire bonjour !",
     "Aujourd'hui, essaie quelque chose de nouveau, même tout petit.",
     "Personne n'a ta façon de voir le monde. C'est ta force.",
@@ -1927,37 +1937,39 @@ async def souhaiter_anniversaires():
 
 # ── Mot du matin ─────────────────────────────────────────────────────────
 
-JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+def ordre_du_tour(tour):
+    """Toutes les phrases et citations, dans l'ordre mélangé (toujours le même) d'un tour."""
+    tout = [(p, None) for p in PHRASES_MATIN] + list(CITATIONS_MATIN)
+    random.Random(f"matin-{tour}").shuffle(tout)
+    return tout
 
 
 def mot_du_jour(jour):
     """La phrase (ou la citation) d'une date : toutes passent dans un ordre mélangé, une par jour,
     avant de revenir. Elle ne dépend que de la date : rien à enregistrer pour savoir laquelle."""
-    tout = [(p, None) for p in PHRASES_MATIN] + list(CITATIONS_MATIN)
-    tour, rang = divmod(jour.toordinal(), len(tout))
-    random.Random(f"matin-{tour}").shuffle(tout)  # un nouvel ordre à chaque tour complet
-    return tout[rang]
+    tour, rang = divmod(jour.toordinal(), len(PHRASES_MATIN) + len(CITATIONS_MATIN))
+    ordre = ordre_du_tour(tour)
+    if len(ordre) > 2 and ordre[0] == ordre_du_tour(tour - 1)[-1]:
+        ordre[0], ordre[1] = ordre[1], ordre[0]  # entre deux tours : jamais deux fois de suite la même
+    return ordre[rang]
 
 
 def texte_matin(jour):
+    """Le message du matin : un titre façon « Bon courage pour cette journée ! », puis la phrase."""
+    saluts = SALUTS_MATIN or ["Bon courage pour cette journée !"]
     phrase, auteur = mot_du_jour(jour)
-    nom = JOURS[jour.weekday()]
-    salut = {"lundi": "Courage pour ce lundi", "vendredi": "C'est vendredi", "samedi": "Bon samedi",
-             "dimanche": "Bon dimanche"}.get(nom, f"Bonjour et bon {nom}")
-    texte = f"☀️ **{salut} tout le monde !**\n\n> {phrase}"
-    if auteur:
-        texte += f"\n> — *{auteur}*"
-    return texte + "\n\nBonne journée 💪"
+    texte = f"☀️ **{saluts[jour.toordinal() % len(saluts)]}**\n\n> {phrase}"
+    return texte + (f"\n> — *{auteur}*" if auteur else "")
 
 
 async def poster_mot_du_matin():
-    """Chaque jour à MATIN_HEURE, une seule fois : le mot du matin dans #☀️・bonjour (sans ping).
+    """Chaque jour à MATIN_HEURE, une seule fois : le mot du matin dans #☀️・happiness (sans ping).
     Rattrapé au retour de NBot s'il était éteint, mais seulement avant midi."""
     salon = salon_de(SALON_MATIN)
     heure = maintenant()
     aujourd_hui = heure.date().isoformat()
-    if (not MOT_DU_MATIN or salon is None or not MATIN_HEURE <= heure.hour < max(12, MATIN_HEURE + 1)
-            or etat.matin_fait == aujourd_hui):
+    if (not MOT_DU_MATIN or not (PHRASES_MATIN or CITATIONS_MATIN) or salon is None
+            or not MATIN_HEURE <= heure.hour < max(12, MATIN_HEURE + 1) or etat.matin_fait == aujourd_hui):
         return
     if charger_classement().get("matin_fait") == aujourd_hui:  # déjà fait (avant un redémarrage)
         etat.matin_fait = aujourd_hui
