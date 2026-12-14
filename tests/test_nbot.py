@@ -4,7 +4,6 @@ garde des droits, historique, /aura, défi du jour, anniversaires, /lfg, veille 
 Usage, depuis le dossier du dépôt : py -I tests/test_nbot.py   (ou python3 -I tests/test_nbot.py)
 Pour tester un autre fichier : py -I tests/test_nbot.py chemin/vers/setup_serveur.py"""
 import asyncio
-import types
 import contextlib
 import datetime as dt
 import importlib.util
@@ -1082,7 +1081,7 @@ MATIN = Salon(506)
 S.etat.salons[S.SALON_MATIN] = (MATIN, *config_du_salon(S.SALON_MATIN))
 cfg_matin = config_du_salon(S.SALON_MATIN)
 verifie(cfg_matin[0]["nom"] == "💬 DISCUSSIONS" and cfg_matin[1]["lecture_seule"], cfg_matin)
-deja_cree = types.SimpleNamespace(name="☀・bonjour", id=77, category_id=None)  # Discord peut ôter le U+FE0F
+deja_cree = NS(name="☀・bonjour", id=77, category_id=None)  # Discord peut ôter le U+FE0F
 verifie(S.SALON_MATIN == "☀️・happiness" and S.chercher([deja_cree], cfg_matin[1], set()) is deja_cree
         and not S.meme_nom(deja_cree.name, S.SALON_MATIN) and S.meme_nom("☀・happiness", S.SALON_MATIN),
         "l'ancien ☀️・bonjour est renommé, pas recréé à côté")
@@ -1107,6 +1106,7 @@ verifie(len(set(tour0)) == tout, "toutes passent avant qu'une revienne")
 verifie(all(len(p) < 400 for p in S.PHRASES_MATIN) and all(a for _, a in S.CITATIONS_MATIN), "phrases")
 ecrire({"saison": "2026-12", "scores": {}, "palmares": []})
 S.etat.matin_fait = None
+S.MEMBRE_DU_JOUR = False  # d'abord le message seul ; le membre du jour est vérifié plus bas
 
 
 def matin(annee, mois, jour, heure, minute=0):
@@ -1121,7 +1121,8 @@ phrase, auteur = S.mot_du_jour(dt.date(2026, 12, 15))
 verifie(MATIN.envois == [S.texte_matin(dt.date(2026, 12, 15))]
         and MATIN.envois[0].startswith("☀️ **") and MATIN.envois[0].endswith(f"> {phrase}" if not auteur
                                                                          else f"> — *{auteur}*")
-        and MATIN.messages[0].kw["allowed_mentions"].users is False, MATIN.envois)
+        and MATIN.messages[0].kw["allowed_mentions"].users is False and MATIN.messages[0].kw["silent"],
+        MATIN.envois)
 verifie(lire()["matin_fait"] == "2026-12-15", lire())
 matin(2026, 12, 15, 7, 0)
 S.etat.matin_fait = None  # redémarrage
@@ -1151,5 +1152,73 @@ S.PHRASES_MATIN, S.CITATIONS_MATIN = [], []
 matin(2026, 12, 24, 6, 0)
 verifie(len(MATIN.envois) == 3, "listes vides : rien, sans planter")
 S.SALUTS_MATIN, S.PHRASES_MATIN, S.CITATIONS_MATIN = vrais_saluts, vraies_phrases, vraies_citations
+
+# Le membre du jour : « ✨ @X est incroyable ! » sous la phrase
+S.MEMBRE_DU_JOUR = True
+verifie(all("{membre}" in c for c in S.COMPLIMENTS_MATIN) and S.MATIN_SILENCIEUX, S.COMPLIMENTS_MATIN)
+cache = M[ERIN.id]  # ne voit pas le salon
+MATIN.permissions_for = lambda m: NS(view_channel=m is not cache)
+SERVEUR.membres[UN_BOT.id] = Membre(UN_BOT)
+nouveau = Membre(NS(id=99, bot=False, mention="<@99>"))
+nouveau.pending = True  # n'a pas encore accepté les règles
+SERVEUR.membres[99] = nouveau
+eligibles = {g.id for g in (ALICE, BOB, CAROL, DAVE, FRANK, GINA)}
+ecrire({"saison": "2026-12", "scores": {}, "palmares": []})
+MATIN.envois.clear()
+MATIN.messages.clear()
+S.etat.matin_fait = None
+tagues, depart = [], dt.date(2027, 1, 4)
+
+
+def jours_de_matin(nombre):
+    for _ in range(nombre):
+        jour = depart + dt.timedelta(days=len(tagues))
+        avant = len(MATIN.messages)
+        matin(jour.year, jour.month, jour.day, 6, 0)
+        envoye = MATIN.messages[-1]
+        qui = envoye.kw["allowed_mentions"].users
+        verifie(len(MATIN.messages) == avant + 1 and len(qui) == 1 and envoye.kw["silent"] is True
+                and envoye.kw["allowed_mentions"].everyone is False and envoye.kw["allowed_mentions"].roles is False
+                and envoye.content == S.texte_matin(jour, qui[0])
+                and envoye.content.split("\n")[-1].startswith(f"✨ {qui[0].mention}"), envoye.content)
+        tagues.append(qui[0].id)
+
+
+jours_de_matin(4 * len(eligibles))
+n = len(eligibles)
+verifie(all(set(tagues[i:i + n]) == eligibles for i in range(0, 4 * n, n)), tagues)  # tout le monde, un tour à la fois
+verifie(all(a != b for a, b in zip(tagues, tagues[1:])), "jamais deux jours de suite la même personne")
+verifie(lire()["matin_tagues"] == tagues[-n:], lire().get("matin_tagues"))
+frank = SERVEUR.membres.pop(FRANK.id)  # Frank quitte le serveur
+jours_de_matin(n - 1)
+verifie(set(tagues[-(n - 1):]) == eligibles - {FRANK.id} and all(a != b for a, b in zip(tagues, tagues[1:])), tagues)
+SERVEUR.membres[FRANK.id] = frank
+compte_tour = lire()["matin_tagues"]
+MATIN.panne = True
+with contextlib.redirect_stdout(io.StringIO()):
+    matin(2027, 3, 1, 6, 0)
+verifie(lire()["matin_tagues"] == compte_tour and lire()["matin_fait"] != "2027-03-01", "panne : rien de compté")
+MATIN.panne = False
+MATIN.permissions_for = lambda m: NS(view_channel=False)  # personne ne voit le salon
+matin(2027, 3, 1, 6, 1)
+verifie("✨" not in MATIN.envois[-1] and MATIN.messages[-1].kw["allowed_mentions"].users is False
+        and lire()["matin_tagues"] == compte_tour and lire()["matin_fait"] == "2027-03-01", MATIN.envois[-1])
+MATIN.permissions_for = lambda m: NS(view_channel=True)
+donnees_cassees = lire()
+donnees_cassees["matin_tagues"] = "n'importe quoi"
+ecrire(donnees_cassees)
+matin(2027, 3, 2, 6, 0)
+verifie("✨ <@" in MATIN.envois[-1] and len(lire()["matin_tagues"]) == 1, "aura.json abîmé : on repart à zéro")
+S.MEMBRE_DU_JOUR = False
+matin(2027, 3, 3, 6, 0)
+verifie("✨" not in MATIN.envois[-1] and MATIN.messages[-1].kw["allowed_mentions"].users is False, "désactivé")
+S.MEMBRE_DU_JOUR = True
+vrais_compliments = S.COMPLIMENTS_MATIN
+S.COMPLIMENTS_MATIN = ["Merci d'être là !"]
+verifie(S.texte_matin(depart, M[ALICE.id]).endswith("\n\n✨ <@11> Merci d'être là !"), "compliment sans {membre}")
+S.COMPLIMENTS_MATIN = []
+verifie(S.texte_matin(depart, M[ALICE.id]).endswith("\n\n✨ <@11> est incroyable !"), "liste vide")
+S.COMPLIMENTS_MATIN = vrais_compliments
+del SERVEUR.membres[UN_BOT.id], SERVEUR.membres[99], MATIN.permissions_for
 print("17. mot du matin : OK")
 print(f"\nTout est bon : {compte} vérifications.")

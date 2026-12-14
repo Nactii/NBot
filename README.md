@@ -8,7 +8,8 @@ Discord (rôles, salons, permissions, messages, AutoMod…), puis il reste en li
 - la carte `/aura` : l'aura, le rang, les victoires et le palmarès de chacun ;
 - `/lfg` pour chercher des joueurs dans la section Gaming, avec un bouton « Je viens » ;
 - les anniversaires (`/anniversaire`), souhaités à 9 h dans #🎂・anniversaires ;
-- un mot du matin à 6 h dans #☀️・happiness : une phrase ou une citation différente chaque jour ;
+- un mot du matin à 6 h dans #☀️・happiness : une phrase ou une citation différente chaque jour,
+  et un membre tagué au hasard (« @X est incroyable ! ») ;
 - historique dans #logs (messages supprimés ou modifiés, arrivées, départs, sanctions…) ;
 - garde des droits : si quelqu'un change les droits d'un rôle, NBot les remet aussitôt.
 

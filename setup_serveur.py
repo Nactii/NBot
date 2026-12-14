@@ -171,8 +171,13 @@ Règles voulues par le propriétaire
     dont l'auteur est sûr, pas les fausses attributions qui circulent). mot_du_jour() ne dépend
     que de la date : toutes passent dans un ordre mélangé avant de revenir. Titre tiré de
     SALUTS_MATIN, façon « Bon courage pour cette journée ! » : Nactimel n'aime pas les titres du
-    genre « Bonjour et bon mercredi tout le monde ! » (pas de jour de la semaine). Sans ping. Une
-    fois par jour ("matin_fait" dans aura.json) ; rattrapé au redémarrage seulement avant midi.
+    genre « Bonjour et bon mercredi tout le monde ! » (pas de jour de la semaine). Une fois par
+    jour ("matin_fait" dans aura.json) ; rattrapé au redémarrage seulement avant midi.
+    Membre du jour (demandé par Nactimel) : sous la phrase, « ✨ @X est incroyable ! »
+    (COMPLIMENTS_MATIN), un membre au hasard qui voit le salon, ni bot ni nouveau en attente des
+    règles. Tout le monde passe avant que quelqu'un revienne ("matin_tagues" = les ids du tour),
+    jamais deux jours de suite le même. Seul lui est mentionnable ; MATIN_SILENCIEUX : aucun
+    téléphone ne sonne à 6 h, le tagué voit quand même la pastille rouge.
   • Anniversaires (#🎂・anniversaires dans DISCUSSIONS, salon demandé par Nactimel) :
     /anniversaire ajouter (jour + mois, JAMAIS l'année : rien sur l'âge) et /anniversaire retirer,
     réponses visibles par le membre seul. Le jour J à ANNIV_HEURE (9 h), NBot souhaite
@@ -411,7 +416,8 @@ CATEGORIES = [
     ]},
     {"nom": "💬 DISCUSSIONS", "salons": [  # ouverte à tous (les questions d'arrivée l'exigent)
         texte(SALON_GENERAL, "Pour parler de tout et de rien"),
-        texte(SALON_MATIN, "Chaque matin à 6 h, NBot poste une phrase pour bien commencer la journée ☀️",
+        texte(SALON_MATIN, "Chaque matin à 6 h : une phrase pour bien commencer la journée, et un membre "
+                           "à l'honneur ☀️",
               lecture_seule=True, avant=["☀️・bonjour"]),
         texte("📸・médias", "Images, vidéos, memes…"),
         texte("📱・réseaux-sociaux", "TikTok, Insta, YouTube, Twitch…"),
@@ -628,6 +634,19 @@ CITATIONS_MATIN = [  # (citation, auteur ou origine) : seulement des citations d
     ("On ne voit bien qu'avec le cœur. L'essentiel est invisible pour les yeux.", "Antoine de Saint-Exupéry"),
     ("Il n'y a qu'un bonheur dans la vie, c'est d'aimer et d'être aimé.", "George Sand"),
     ("Ce qui ne me tue pas me rend plus fort.", "Friedrich Nietzsche"),
+]
+# Le membre du jour : sous la phrase, NBot tague un membre au hasard (« @X est incroyable ! »).
+# Seulement quelqu'un qui voit le salon (pas un bot, ni un nouveau qui n'a pas accepté les règles) ;
+# tout le monde passe avant que quelqu'un revienne, et jamais deux jours de suite la même personne.
+MEMBRE_DU_JOUR = True
+MATIN_SILENCIEUX = True  # aucun téléphone ne sonne à 6 h ; le membre tagué voit quand même la pastille rouge
+COMPLIMENTS_MATIN = [  # {membre} = le membre tagué ce jour-là
+    "{membre} est incroyable !",
+    "{membre} est une personne formidable !",
+    "{membre} est une personne en or !",
+    "{membre} rend ce serveur meilleur !",
+    "{membre}, tu es incroyable, ne l'oublie pas !",
+    "{membre} a une aura de folie aujourd'hui ! 🗿",
 ]
 
 # ── Sécurité ──
@@ -1458,6 +1477,7 @@ def charger_classement():
     "scores": {"id": {"aura": …, "victoires": …, "defis": …}},
     "palmares": [{"saison": "2026-11", "podium": [["id", aura], …]}, …],
     "anniversaires": {"id": "MM-JJ"}, "anniversaires_fetes": "AAAA-MM-JJ", "matin_fait": "AAAA-MM-JJ",
+    "matin_tagues": [id, ...],
     "defi_jour": {"jour": "AAAA-MM-JJ", "message": id, "theme": …}, "themes_recents": […]}.
     Les clés après "palmares" n'apparaissent qu'une fois utilisées."""
     vide = {"saison": saison_actuelle(), "scores": {}, "palmares": []}
@@ -1954,12 +1974,37 @@ def mot_du_jour(jour):
     return ordre[rang]
 
 
-def texte_matin(jour):
-    """Le message du matin : un titre façon « Bon courage pour cette journée ! », puis la phrase."""
+def texte_matin(jour, membre=None):
+    """Le message du matin : un titre façon « Bon courage pour cette journée ! », la phrase, puis
+    (s'il y en a un) le membre du jour : « ✨ @X est incroyable ! »."""
     saluts = SALUTS_MATIN or ["Bon courage pour cette journée !"]
     phrase, auteur = mot_du_jour(jour)
     texte = f"☀️ **{saluts[jour.toordinal() % len(saluts)]}**\n\n> {phrase}"
-    return texte + (f"\n> — *{auteur}*" if auteur else "")
+    texte += f"\n> — *{auteur}*" if auteur else ""
+    if membre is not None:
+        compliments = COMPLIMENTS_MATIN or ["{membre} est incroyable !"]
+        compliment = compliments[jour.toordinal() % len(compliments)]
+        compliment = (compliment.replace("{membre}", membre.mention) if "{membre}" in compliment
+                      else f"{membre.mention} {compliment}")
+        texte += f"\n\n✨ {compliment}"
+    return texte
+
+
+def choisir_membre_du_jour(salon, deja):
+    """Un membre au hasard parmi ceux qui voient le salon (pas les bots, ni les nouveaux qui n'ont
+    pas encore accepté les règles). deja = les ids déjà tagués dans ce tour : tout le monde passe
+    avant que quelqu'un revienne, et jamais deux jours de suite la même personne.
+    Renvoie (membre ou None, ids du tour en cours)."""
+    membres = [m for m in (etat.guild.members if etat.guild else [])
+               if not m.bot and not getattr(m, "pending", False) and salon.permissions_for(m).view_channel]
+    if not membres:
+        return None, deja
+    restants = [m for m in membres if m.id not in deja]
+    if not restants:  # tout le monde est passé : nouveau tour
+        dernier = deja[-1] if deja else None
+        deja = []
+        restants = [m for m in membres if m.id != dernier] or membres
+    return random.choice(restants), deja
 
 
 async def poster_mot_du_matin():
@@ -1971,17 +2016,28 @@ async def poster_mot_du_matin():
     if (not MOT_DU_MATIN or not (PHRASES_MATIN or CITATIONS_MATIN) or salon is None
             or not MATIN_HEURE <= heure.hour < max(12, MATIN_HEURE + 1) or etat.matin_fait == aujourd_hui):
         return
-    if charger_classement().get("matin_fait") == aujourd_hui:  # déjà fait (avant un redémarrage)
+    donnees = charger_classement()
+    if donnees.get("matin_fait") == aujourd_hui:  # déjà fait (avant un redémarrage)
         etat.matin_fait = aujourd_hui
         return
+    membre, deja = None, []
+    if MEMBRE_DU_JOUR:
+        deja = donnees.get("matin_tagues")
+        deja = [i for i in deja if isinstance(i, int)] if isinstance(deja, list) else []
+        membre, deja = choisir_membre_du_jour(salon, deja)
+    mentions = (discord.AllowedMentions(everyone=False, roles=False, users=[membre], replied_user=False)
+                if membre is not None else discord.AllowedMentions.none())  # ne tague que lui
     try:
-        await salon.send(texte_matin(heure.date()), allowed_mentions=discord.AllowedMentions.none())
+        await salon.send(texte_matin(heure.date(), membre), allowed_mentions=mentions,
+                         silent=MATIN_SILENCIEUX)
     except discord.HTTPException as erreur:
         print(f"⚠️ mot du matin pas posté : {erreur}")
         return  # nouvel essai dans une minute
     etat.matin_fait = aujourd_hui
     donnees = charger_classement()
     donnees["matin_fait"] = aujourd_hui
+    if membre is not None:
+        donnees["matin_tagues"] = deja + [membre.id]
     sauver_classement(donnees)
 
 
