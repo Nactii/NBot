@@ -1017,13 +1017,16 @@ def note(nom, plante=False):
     return tache
 
 
-vraies_taches = (S.changer_de_saison_si_besoin, S.gerer_defi_du_jour, S.souhaiter_anniversaires)
-S.changer_de_saison_si_besoin, S.gerer_defi_du_jour, S.souhaiter_anniversaires = (
-    note("saison"), note("défi", plante=True), note("anniversaires"))
+vraies_taches = (S.changer_de_saison_si_besoin, S.gerer_defi_du_jour, S.souhaiter_anniversaires,
+                 S.poster_mot_du_matin)
+S.changer_de_saison_si_besoin, S.gerer_defi_du_jour, S.souhaiter_anniversaires, S.poster_mot_du_matin = (
+    note("saison"), note("défi", plante=True), note("anniversaires"), note("matin"))
 with contextlib.redirect_stderr(io.StringIO()) as erreurs:
     asyncio.run(S.tour_de_veille())
-S.changer_de_saison_si_besoin, S.gerer_defi_du_jour, S.souhaiter_anniversaires = vraies_taches
-verifie(appels_veille == ["saison", "défi", "anniversaires"] and "boum" in erreurs.getvalue(), appels_veille)
+(S.changer_de_saison_si_besoin, S.gerer_defi_du_jour, S.souhaiter_anniversaires,
+ S.poster_mot_du_matin) = vraies_taches
+verifie(appels_veille == ["saison", "défi", "anniversaires", "matin"] and "boum" in erreurs.getvalue(),
+        appels_veille)
 attentes, tours = [], []
 
 
@@ -1072,4 +1075,58 @@ verifie(len(S.client.vues) == 1 and S.client.vues[0].children[0].custom_id == "n
 verifie(S.arbre.synchros[-1] is SERVEUR and all(c in sortie[-1] for c in ("/battle", "/aura", "/lfg", "/anniversaire")),
         sortie)
 print("16. veille et démarrage en ligne : OK")
+
+# ── 17. Mot du matin ────────────────────────────────────────────────────────
+MATIN = Salon(506)
+S.etat.salons[S.SALON_MATIN] = (MATIN, *config_du_salon(S.SALON_MATIN))
+cfg_matin = config_du_salon(S.SALON_MATIN)
+verifie(cfg_matin[0]["nom"] == "💬 DISCUSSIONS" and cfg_matin[1]["lecture_seule"], cfg_matin)
+tout = len(S.PHRASES_MATIN) + len(S.CITATIONS_MATIN)
+debut = dt.date(2026, 12, 15)
+jours = [debut + dt.timedelta(days=k) for k in range(3 * tout)]
+mots = [S.mot_du_jour(j) for j in jours]
+verifie(all(m != n for m, n in zip(mots, mots[1:])), "jamais deux fois de suite la même")
+tour0 = [S.mot_du_jour(dt.date.fromordinal(o)) for o in range((debut.toordinal() // tout) * tout,
+                                                              (debut.toordinal() // tout + 1) * tout)]
+verifie(len(set(tour0)) == tout, "toutes passent avant qu'une revienne")
+verifie(all(len(p) < 400 for p in S.PHRASES_MATIN) and all(a for _, a in S.CITATIONS_MATIN), "phrases")
+ecrire({"saison": "2026-12", "scores": {}, "palmares": []})
+S.etat.matin_fait = None
+
+
+def matin(annee, mois, jour, heure, minute=0):
+    moment[0] = dt.datetime(annee, mois, jour, heure, minute)
+    asyncio.run(S.poster_mot_du_matin())
+
+
+matin(2026, 12, 15, 5, 59)
+verifie(MATIN.envois == [], "avant 6h : rien")
+matin(2026, 12, 15, 6, 0)  # un mardi
+phrase, auteur = S.mot_du_jour(dt.date(2026, 12, 15))
+verifie(MATIN.envois == [S.texte_matin(dt.date(2026, 12, 15))] and phrase in MATIN.envois[0]
+        and MATIN.envois[0].startswith("☀️ **Bonjour et bon mardi tout le monde !**")
+        and MATIN.messages[0].kw["allowed_mentions"].users is False, MATIN.envois)
+verifie(lire()["matin_fait"] == "2026-12-15", lire())
+matin(2026, 12, 15, 7, 0)
+S.etat.matin_fait = None  # redémarrage
+matin(2026, 12, 15, 8, 0)
+verifie(len(MATIN.envois) == 1, "une seule fois par jour, même après un redémarrage")
+matin(2026, 12, 21, 13, 0)  # NBot revient après midi : pas de « bonjour » l'après-midi
+verifie(len(MATIN.envois) == 1, "pas de rattrapage après midi")
+matin(2026, 12, 21, 11, 30)  # lundi, rattrapé le matin
+verifie(MATIN.envois[-1].startswith("☀️ **Courage pour ce lundi tout le monde !**"), MATIN.envois[-1])
+cite = next(j for j in jours if S.mot_du_jour(j)[1])
+verifie(f"> — *{S.mot_du_jour(cite)[1]}*" in S.texte_matin(cite), S.texte_matin(cite))
+MATIN.panne = True
+with contextlib.redirect_stdout(io.StringIO()):
+    matin(2026, 12, 22, 6, 0)
+verifie(lire()["matin_fait"] == "2026-12-21", "pas posté : nouvel essai une minute plus tard")
+MATIN.panne = False
+matin(2026, 12, 22, 6, 1)
+verifie(len(MATIN.envois) == 3 and lire()["matin_fait"] == "2026-12-22", MATIN.envois)
+S.MOT_DU_MATIN = False
+matin(2026, 12, 23, 6, 0)
+verifie(len(MATIN.envois) == 3, "désactivé")
+S.MOT_DU_MATIN = True
+print("17. mot du matin : OK")
 print(f"\nTout est bon : {compte} vérifications.")

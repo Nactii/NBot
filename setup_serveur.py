@@ -66,7 +66,7 @@ Ce que fait le script
   3. Une fois la config faite, s'il reste en ligne (RESTER_EN_LIGNE, forcé dans Docker) :
      passer_en_ligne() enregistre les commandes slash (/battle, /aura, /lfg, /anniversaire) et le
      bouton « Je viens » de /lfg, puis lance la veille (tour_de_veille, chaque minute : saison,
-     défi du jour, anniversaires). Et en continu : battles et duels d'aura (/battle ou !battle),
+     défi du jour, anniversaires, mot du matin). Et en continu : battles et duels d'aura (/battle ou !battle),
      classement par saisons et rôle 🗿 Légende de l'aura, 👍/👎 sous les propositions,
      historique dans #logs (HISTORIQUE_NBOT), et garde des droits : si les droits d'un rôle de
      la config (ou de @everyone) changent, il les remet aussitôt.
@@ -164,6 +164,12 @@ Règles voulues par le propriétaire
     par membre toutes les LFG_ATTENTE s. L'équipe est relue dans l'embed du message (rien n'est
     stocké). Les textes tapés sont limités à 40 caractères et refusés s'ils contiennent un lien,
     une invitation, un site -18 (SITES_18) ou @everyone/@here (texte_refuse).
+  • Mot du matin (#☀️・bonjour dans DISCUSSIONS, lecture seule, demandé par Nactimel en déc. 2026) :
+    chaque jour à MATIN_HEURE (6 h, Paris), une phrase qui donne de la force ou de la joie
+    (PHRASES_MATIN) ou une citation avec son auteur (CITATIONS_MATIN : seulement des citations
+    dont l'auteur est sûr, pas les fausses attributions qui circulent). mot_du_jour() ne dépend
+    que de la date : toutes passent dans un ordre mélangé avant de revenir. Sans ping. Une fois
+    par jour ("matin_fait" dans aura.json) ; rattrapé au redémarrage seulement avant midi.
   • Anniversaires (#🎂・anniversaires dans DISCUSSIONS, salon demandé par Nactimel) :
     /anniversaire ajouter (jour + mois, JAMAIS l'année : rien sur l'âge) et /anniversaire retirer,
     réponses visibles par le membre seul. Le jour J à ANNIV_HEURE (9 h), NBot souhaite
@@ -375,6 +381,7 @@ SALON_BIENVENUE = "👋・bienvenue"
 SALON_REGLES = "📜・règles"
 SALON_ARRIVEES = "💬・nouveaux-arrivants"  # Discord y annonce aussi les arrivées
 SALON_GENERAL = "💬・général"
+SALON_MATIN = "☀️・bonjour"
 SALON_PROPOSITIONS = "💡・propositions"
 SALON_BATTLE = "✨・battle-d’aura"  # apostrophe typographique ’ : Discord refuse l'apostrophe droite '
 SALON_CLASSEMENT = "🏆・classement-aura"
@@ -401,6 +408,8 @@ CATEGORIES = [
     ]},
     {"nom": "💬 DISCUSSIONS", "salons": [  # ouverte à tous (les questions d'arrivée l'exigent)
         texte(SALON_GENERAL, "Pour parler de tout et de rien"),
+        texte(SALON_MATIN, "Chaque matin à 6 h, NBot poste une phrase pour bien commencer la journée ☀️",
+              lecture_seule=True),
         texte("📸・médias", "Images, vidéos, memes…"),
         texte("📱・réseaux-sociaux", "TikTok, Insta, YouTube, Twitch…"),
         texte("💭・autres-sujets", "Tout ce qui ne rentre pas ailleurs"),
@@ -547,6 +556,70 @@ LFG_ATTENTE = 120  # secondes entre deux recherches d'un même membre (anti-spam
 # ANNIV_HEURE (heure de Paris), NBot lui souhaite avec un ping.
 ANNIV_HEURE = 9
 
+# ── Mot du matin ── (dans #☀️・bonjour, NBot en ligne ; heure de Paris)
+# Chaque jour à MATIN_HEURE, NBot poste une phrase qui donne de la force ou de la joie, ou une
+# citation avec son auteur. Une différente chaque jour : toutes passent avant qu'une revienne.
+# Si NBot était éteint à 6 h, il la poste à son retour, mais seulement avant midi.
+MOT_DU_MATIN = True
+MATIN_HEURE = 6
+PHRASES_MATIN = [  # phrases sans auteur (écrites pour le serveur)
+    "Nouvelle journée, nouvelle chance. Vas-y doucement, mais vas-y.",
+    "Tu n'as pas besoin d'être parfait aujourd'hui, juste un peu meilleur qu'hier.",
+    "Le café n'est pas encore prêt, mais ton aura, elle, est déjà là. 🗿",
+    "Chaque petit pas compte, même ceux que personne ne voit.",
+    "Si hier était dur, aujourd'hui est une page blanche. Écris quelque chose de bien.",
+    "Souris : ça ne coûte rien et ça fait gagner +10 aura.",
+    "Tu es plus fort que tu ne le crois, et plus entouré que tu ne le penses.",
+    "Pas besoin de tout réussir aujourd'hui. Fais juste ton max, le reste suivra.",
+    "Bois de l'eau, prends l'air, et n'oublie pas que tu gères.",
+    "Aujourd'hui, sois la raison pour laquelle quelqu'un sourit.",
+    "Les journées difficiles fabriquent les gens solides.",
+    "Ton rythme est le bon. Ne te compare qu'à toi-même.",
+    "Un pas après l'autre, et même les montagnes deviennent des collines.",
+    "Rappel du jour : tu as déjà survécu à 100 % de tes mauvais jours.",
+    "Fais aujourd'hui ce que ton toi de demain te remerciera d'avoir fait.",
+    "Un message à un pote, un compliment, un merci : les petites choses font les grandes journées.",
+    "La motivation va et vient, l'habitude reste. Courage pour aujourd'hui !",
+    "Même les étoiles ont besoin de nuit pour briller. Ton moment arrive.",
+    "Prends une grande inspiration. C'est parti, tu vas assurer.",
+    "Le serveur entier croit en toi aujourd'hui. Oui, toi. 🥛",
+    "Tu as le droit d'être fatigué, pas d'abandonner. Courage !",
+    "Les meilleurs moments de la journée sont ceux qu'on partage. Passe dire bonjour !",
+    "Aujourd'hui, essaie quelque chose de nouveau, même tout petit.",
+    "Personne n'a ta façon de voir le monde. C'est ta force.",
+    "Contrôle ce que tu peux, lâche prise sur le reste, et avance.",
+    "Ce n'est pas grave d'aller lentement, tant que tu n'arrêtes pas.",
+    "Le travail d'aujourd'hui, c'est l'aura de demain.",
+    "Sois gentil avec les autres, et surtout avec toi-même.",
+    "Quelqu'un, quelque part, est content que tu existes.",
+    "Lève-toi, étire-toi, et va chercher ce qui est à toi.",
+]
+CITATIONS_MATIN = [  # (citation, auteur ou origine) : seulement des citations dont l'auteur est sûr
+    ("Petit à petit, l'oiseau fait son nid.", "proverbe français"),
+    ("Après la pluie, le beau temps.", "proverbe français"),
+    ("Qui ne tente rien n'a rien.", "proverbe français"),
+    ("L'union fait la force.", "proverbe"),
+    ("Tombe sept fois, relève-toi huit.", "proverbe japonais"),
+    ("Seul on va plus vite, ensemble on va plus loin.", "proverbe africain"),
+    ("Le meilleur moment pour planter un arbre, c'était il y a vingt ans. Le deuxième meilleur moment, "
+     "c'est maintenant.", "proverbe chinois"),
+    ("Rien ne sert de courir ; il faut partir à point.", "Jean de La Fontaine"),
+    ("Aide-toi, le Ciel t'aidera.", "Jean de La Fontaine"),
+    ("Patience et longueur de temps font plus que force ni que rage.", "Jean de La Fontaine"),
+    ("On a souvent besoin d'un plus petit que soi.", "Jean de La Fontaine"),
+    ("Aux âmes bien nées, la valeur n'attend point le nombre des années.", "Pierre Corneille"),
+    ("Hâtez-vous lentement, et, sans perdre courage, vingt fois sur le métier remettez votre ouvrage.",
+     "Nicolas Boileau"),
+    ("Il faut cultiver notre jardin.", "Voltaire"),
+    ("Ce n'est pas parce que les choses sont difficiles que nous n'osons pas, c'est parce que nous "
+     "n'osons pas qu'elles sont difficiles.", "Sénèque"),
+    ("Un voyage de mille lieues commence par un premier pas.", "Lao Tseu"),
+    ("Au milieu de l'hiver, j'apprenais enfin qu'il y avait en moi un été invincible.", "Albert Camus"),
+    ("On ne voit bien qu'avec le cœur. L'essentiel est invisible pour les yeux.", "Antoine de Saint-Exupéry"),
+    ("Il n'y a qu'un bonheur dans la vie, c'est d'aimer et d'être aimé.", "George Sand"),
+    ("Ce qui ne me tue pas me rend plus fort.", "Friedrich Nietzsche"),
+]
+
 # ── Sécurité ──
 # Toujours appliqué : le filtre de Discord qui bloque les images -18 est mis sur « tous les
 # membres », et aucun salon ne peut être marqué 18+ (ces salons-là échappent au filtre).
@@ -632,9 +705,10 @@ class Etat:
         self.roles = {}
         self.salons = {}
         self.msg_classement = None  # le message de #🏆・classement-aura, modifié après chaque battle
-        self.veille = None          # la tâche de fond (saison, défi du jour, anniversaires)
+        self.veille = None          # la tâche de fond (saison, défi, anniversaires, matin)
         self.defi_lance = None           # date du dernier défi du jour posté (évite un doublon)
         self.anniversaires_faits = None  # date des derniers anniversaires souhaités (idem)
+        self.matin_fait = None           # date du dernier mot du matin (idem)
 
 
 etat = Etat()
@@ -1373,7 +1447,7 @@ def charger_classement():
     """aura.json, toutes les données de NBot : {"saison": "2026-12",
     "scores": {"id": {"aura": …, "victoires": …, "defis": …}},
     "palmares": [{"saison": "2026-11", "podium": [["id", aura], …]}, …],
-    "anniversaires": {"id": "MM-JJ"}, "anniversaires_fetes": "AAAA-MM-JJ",
+    "anniversaires": {"id": "MM-JJ"}, "anniversaires_fetes": "AAAA-MM-JJ", "matin_fait": "AAAA-MM-JJ",
     "defi_jour": {"jour": "AAAA-MM-JJ", "message": id, "theme": …}, "themes_recents": […]}.
     Les clés après "palmares" n'apparaissent qu'une fois utilisées."""
     vide = {"saison": saison_actuelle(), "scores": {}, "palmares": []}
@@ -1851,6 +1925,54 @@ async def souhaiter_anniversaires():
     sauver_classement(donnees)
 
 
+# ── Mot du matin ─────────────────────────────────────────────────────────
+
+JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+
+
+def mot_du_jour(jour):
+    """La phrase (ou la citation) d'une date : toutes passent dans un ordre mélangé, une par jour,
+    avant de revenir. Elle ne dépend que de la date : rien à enregistrer pour savoir laquelle."""
+    tout = [(p, None) for p in PHRASES_MATIN] + list(CITATIONS_MATIN)
+    tour, rang = divmod(jour.toordinal(), len(tout))
+    random.Random(f"matin-{tour}").shuffle(tout)  # un nouvel ordre à chaque tour complet
+    return tout[rang]
+
+
+def texte_matin(jour):
+    phrase, auteur = mot_du_jour(jour)
+    nom = JOURS[jour.weekday()]
+    salut = {"lundi": "Courage pour ce lundi", "vendredi": "C'est vendredi", "samedi": "Bon samedi",
+             "dimanche": "Bon dimanche"}.get(nom, f"Bonjour et bon {nom}")
+    texte = f"☀️ **{salut} tout le monde !**\n\n> {phrase}"
+    if auteur:
+        texte += f"\n> — *{auteur}*"
+    return texte + "\n\nBonne journée 💪"
+
+
+async def poster_mot_du_matin():
+    """Chaque jour à MATIN_HEURE, une seule fois : le mot du matin dans #☀️・bonjour (sans ping).
+    Rattrapé au retour de NBot s'il était éteint, mais seulement avant midi."""
+    salon = salon_de(SALON_MATIN)
+    heure = maintenant()
+    aujourd_hui = heure.date().isoformat()
+    if (not MOT_DU_MATIN or salon is None or not MATIN_HEURE <= heure.hour < max(12, MATIN_HEURE + 1)
+            or etat.matin_fait == aujourd_hui):
+        return
+    if charger_classement().get("matin_fait") == aujourd_hui:  # déjà fait (avant un redémarrage)
+        etat.matin_fait = aujourd_hui
+        return
+    try:
+        await salon.send(texte_matin(heure.date()), allowed_mentions=discord.AllowedMentions.none())
+    except discord.HTTPException as erreur:
+        print(f"⚠️ mot du matin pas posté : {erreur}")
+        return  # nouvel essai dans une minute
+    etat.matin_fait = aujourd_hui
+    donnees = charger_classement()
+    donnees["matin_fait"] = aujourd_hui
+    sauver_classement(donnees)
+
+
 groupe_anniversaire = discord.app_commands.Group(name="anniversaire",
                                                  description="Enregistre ton anniversaire : NBot te le souhaitera")
 CHOIX_MOIS = [discord.app_commands.Choice(name=nom, value=numero) for numero, nom in enumerate(MOIS, 1)]
@@ -2007,10 +2129,10 @@ async def clic_je_viens(interaction):
 # ── Veille (chaque minute) et passage en ligne ───────────────────────────
 
 async def tour_de_veille():
-    """Ce que NBot vérifie chaque minute : saison, défi du jour, anniversaires. Un souci dans l'un
-    n'empêche pas les autres."""
+    """Ce que NBot vérifie chaque minute : saison, défi du jour, anniversaires, mot du matin. Un
+    souci dans l'un n'empêche pas les autres."""
     for tache in (lambda: changer_de_saison_si_besoin(etat.guild, etat.roles, etat.salons),
-                  gerer_defi_du_jour, souhaiter_anniversaires):
+                  gerer_defi_du_jour, souhaiter_anniversaires, poster_mot_du_matin):
         try:
             await tache()
         except Exception:
