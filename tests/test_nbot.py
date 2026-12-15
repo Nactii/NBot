@@ -94,6 +94,8 @@ verifie("/anniversaire" in bienvenue and f"#{S.SALON_BATTLE}" in bienvenue and "
 verifie(len(S.THEMES_DEFI_JOUR) >= 11 and len(set(S.THEMES_DEFI_JOUR)) == len(S.THEMES_DEFI_JOUR), "thèmes")
 verifie(str(S.FUSEAU) == "Europe/Paris" and vrai_maintenant().tzinfo is S.FUSEAU
         and vraie_saison() == vrai_maintenant().strftime("%Y-%m"), "heure de Paris")
+mentionnables = {r["nom"] for r in S.ROLES if r["mentionnable"]}
+verifie(mentionnables == {S.ROLE_ADMINS}, mentionnables)  # les membres ne pinguent plus @Gaming & co
 print("1. config : OK")
 
 # ── 2. Aura d'un message ───────────────────────────────────────────────────

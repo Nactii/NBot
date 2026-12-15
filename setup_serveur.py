@@ -345,7 +345,8 @@ DROITS_BOTS = discord.Permissions(attach_files=True, embed_links=True, use_exter
 # d'en dessous) et l'ordre d'affichage dans la liste de droite.
 #   couleur      : code couleur 0xRRGGBB
 #   a_part       : membres affichés à part dans la liste de droite
-#   mentionnable : tout le monde peut le @mentionner (ex : @🎮 Gaming pour lancer une game)
+#   mentionnable : tout le monde peut le @mentionner. Gaming, Tech, Visionnage : NON (un membre a
+#                  pingé tout @Gaming pour sa pub) ; Admins et Nactimel peuvent quand même les pinger
 #   droits       : ce que le rôle permet en plus de DROITS_TOUT_LE_MONDE, remis comme ici à
 #                  chaque lancement (Gaming, Tech, Visionnage : rien, ils ouvrent juste leur section)
 #   avant        : anciens noms → le rôle est renommé au lieu d'en créer un nouveau
@@ -358,11 +359,11 @@ ROLES = [
     # permet rien (NBot remet ses droits à zéro aussitôt si quelqu'un les change).
     {"nom": ROLE_LEGENDE,    "couleur": 0x1ABC9C, "a_part": True, "mentionnable": False,
      "droits": discord.Permissions.none()},
-    {"nom": ROLE_GAMING,     "couleur": 0x9B59B6, "a_part": True, "mentionnable": True,
+    {"nom": ROLE_GAMING,     "couleur": 0x9B59B6, "a_part": True, "mentionnable": False,
      "droits": discord.Permissions.none()},
-    {"nom": ROLE_TECH,       "couleur": 0x3498DB, "a_part": True, "mentionnable": True,
+    {"nom": ROLE_TECH,       "couleur": 0x3498DB, "a_part": True, "mentionnable": False,
      "droits": discord.Permissions.none()},
-    {"nom": ROLE_VISIONNAGE, "couleur": 0xE91E63, "a_part": True, "mentionnable": True,
+    {"nom": ROLE_VISIONNAGE, "couleur": 0xE91E63, "a_part": True, "mentionnable": False,
      "droits": discord.Permissions.none(), "avant": ["🍿 Otaku & Cinéphile"]},
     {"nom": ROLE_BOTS,       "couleur": 0x95A5A6, "a_part": True, "mentionnable": False,
      "droits": DROITS_BOTS},
