@@ -10,6 +10,7 @@ Discord (rôles, salons, permissions, messages, AutoMod…), puis il reste en li
 - les anniversaires (`/anniversaire`), souhaités à 9 h dans #🎂・anniversaires ;
 - un mot du matin à 6 h dans #☀️・happiness : une phrase ou une citation différente chaque jour,
   et un membre tagué au hasard (« @X est incroyable ! ») ;
+- un concours de temps de jeu chaque semaine (`/temps-de-jeu`), podium le lundi dans #💭・autres-sujets ;
 - historique dans #logs (messages supprimés ou modifiés, arrivées, départs, sanctions…) ;
 - garde des droits : si quelqu'un change les droits d'un rôle, NBot les remet aussitôt.
 
@@ -49,5 +50,7 @@ docker run -d --name nbot --restart unless-stopped --env-file .env -v nbot-donne
   se déconnecte proprement.
 - Les intents privilégiés (SERVER MEMBERS et MESSAGE CONTENT) doivent être activés dans le
   Developer Portal, sinon le bot s'arrête au démarrage avec un message qui le dit.
+  PRESENCE INTENT sert au concours de temps de jeu : s'il n'est pas activé, NBot démarre quand
+  même, sans le concours.
 - **Tests** (pour qui modifie le script) : `python3 -I tests/test_nbot.py`, hors ligne, avec un faux
   discord.py. Ils ne touchent ni à Discord ni à `aura.json`.

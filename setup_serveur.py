@@ -178,6 +178,13 @@ Règles voulues par le propriétaire
     règles. Tout le monde passe avant que quelqu'un revienne ("matin_tagues" = les ids du tour),
     jamais deux jours de suite le même. Seul lui est mentionnable ; MATIN_SILENCIEUX : aucun
     téléphone ne sonne à 6 h, le tagué voit quand même la pastille rouge.
+  • Concours de temps de jeu (#💭・autres-sujets, demandé par Nactimel en déc. 2026, « comme le
+    classement de jeu de Discord », sans ping) : chaque minute, compter_temps_de_jeu() ajoute le
+    temps écoulé à ceux dont Discord affiche « Joue à … » (PRESENCE INTENT ; trou de plus de
+    RELEVE_MAX = NBot éteint, pas compté). Semaine du lundi au dimanche ("temps_de_jeu" dans
+    aura.json) ; le lundi à minuit, podium dans SALON_TEMPS_DE_JEU puis remise à zéro. Si
+    l'envoi échoue, nouvel essai à la minute suivante. /temps-de-jeu : classement en cours (rien
+    que pour soi), et participer:non pour se retirer ("temps_de_jeu_exclus").
   • Anniversaires (#🎂・anniversaires dans DISCUSSIONS, salon demandé par Nactimel) :
     /anniversaire ajouter (jour + mois, JAMAIS l'année : rien sur l'âge) et /anniversaire retirer,
     réponses visibles par le membre seul. Le jour J à ANNIV_HEURE (9 h), NBot souhaite
@@ -213,7 +220,8 @@ Pièges Discord déjà rencontrés
     Discord écrit les salons écrits en minuscules avec des tirets, d'où meme_nom().
   • Pas d'espace possible dans le nom d'un salon écrit (Discord met « - »).
   • Intents privilégiés demandés (SERVER MEMBERS + MESSAGE CONTENT), à activer dans le
-    Developer Portal, sinon discord.PrivilegedIntentsRequired.
+    Developer Portal, sinon discord.PrivilegedIntentsRequired. PRESENCE en plus pour le temps
+    de jeu : s'il n'est pas activé, demarrer() se reconnecte sans (le reste marche).
   • Après un déplacement de salon, on attend PAUSE : le cache de discord.py doit voir le
     nouvel ordre avant le déplacement suivant.
   • Un seul exemplaire du bot à la fois, sinon tout est fait en double.
@@ -391,6 +399,7 @@ SALON_REGLES = "📜・règles"
 SALON_ARRIVEES = "💬・nouveaux-arrivants"  # Discord y annonce aussi les arrivées
 SALON_GENERAL = "💬・général"
 SALON_MATIN = "☀️・happiness"
+SALON_AUTRES_SUJETS = "💭・autres-sujets"
 SALON_PROPOSITIONS = "💡・propositions"
 SALON_BATTLE = "✨・battle-d’aura"  # apostrophe typographique ’ : Discord refuse l'apostrophe droite '
 SALON_CLASSEMENT = "🏆・classement-aura"
@@ -422,7 +431,7 @@ CATEGORIES = [
               lecture_seule=True, avant=["☀️・bonjour"]),
         texte("📸・médias", "Images, vidéos, memes…"),
         texte("📱・réseaux-sociaux", "TikTok, Insta, YouTube, Twitch…"),
-        texte("💭・autres-sujets", "Tout ce qui ne rentre pas ailleurs"),
+        texte(SALON_AUTRES_SUJETS, "Tout ce qui ne rentre pas ailleurs · le lundi, le podium du temps de jeu 🎮"),
         texte(SALON_BATTLE, "Tape /battle pour défier quelqu'un en duel d'aura ou lancer une battle avec tout "
                             "le salon · /aura pour voir ta carte · un défi du jour chaque jour"),
         texte(SALON_CLASSEMENT, "Le podium des joueurs qui ont le plus d'aura (battles, duels et défi du jour)",
@@ -650,6 +659,16 @@ COMPLIMENTS_MATIN = [  # {membre} = le membre tagué ce jour-là
     "{membre} a une aura de folie aujourd'hui ! 🗿",
 ]
 
+# ── Concours de temps de jeu ── (NBot en ligne ; heure de Paris)
+# NBot compte le temps que chacun passe sur des jeux (ce que Discord affiche « Joue à … »), du
+# lundi au dimanche. Le lundi à minuit, il annonce le podium de la semaine dans
+# SALON_TEMPS_DE_JEU, sans ping. /temps-de-jeu montre le classement en cours (et permet de
+# se retirer du concours). Il faut activer PRESENCE INTENT dans le Developer Portal ; sinon
+# NBot démarre quand même, sans le concours.
+TEMPS_DE_JEU = True
+SALON_TEMPS_DE_JEU = SALON_AUTRES_SUJETS
+TEMPS_DE_JEU_PODIUM = 5  # combien de joueurs dans l'annonce du lundi
+
 # ── Sécurité ──
 # Toujours appliqué : le filtre de Discord qui bloque les images -18 est mis sur « tous les
 # membres », et aucun salon ne peut être marqué 18+ (ces salons-là échappent au filtre).
@@ -679,6 +698,7 @@ En arrivant, tu as accepté les règles (elles sont dans #📜・règles) et cho
 👋 Viens dire bonjour dans #💬・nouveaux-arrivants ou en vocal dans 👋 Accueil !
 🗿 Montre ton aura dans #✨・battle-d’aura : /battle, le défi du jour, et /aura pour voir ta carte.
 🎂 Enregistre ton anniversaire avec /anniversaire : NBot te le souhaitera !
+🎮 Chaque semaine, concours de temps de jeu : /temps-de-jeu pour voir qui a le plus joué.
 """,
     SALON_REGLES: ("**📜 Règles du serveur**\n\n" + "\n".join(f"{i}. {r}" for i, r in enumerate(REGLES, 1))
                    + "\n\n✅ Tu les as acceptées en rejoignant le serveur : sans ça, impossible d'écrire."),
@@ -714,6 +734,7 @@ def maintenant():
 intents = discord.Intents.default()
 intents.members = True          # arrivées, départs, rôles (à activer dans le Developer Portal)
 intents.message_content = True  # contenu des messages supprimés ou modifiés (idem)
+intents.presences = TEMPS_DE_JEU  # « Joue à … », pour le concours (idem ; s'il manque, NBot démarre sans)
 # Si Discord demande d'attendre (limites anti-spam), discord.py patiente tout seul.
 client = discord.Client(intents=intents, max_messages=5000)
 PAUSE = 1  # secondes laissées à Discord après un déplacement, pour garder le bon ordre
@@ -739,6 +760,7 @@ class Etat:
         self.defi_lance = None           # date du dernier défi du jour posté (évite un doublon)
         self.anniversaires_faits = None  # date des derniers anniversaires souhaités (idem)
         self.matin_fait = None           # date du dernier mot du matin (idem)
+        self.releve_jeux = None          # heure du dernier relevé du temps de jeu
 
 
 etat = Etat()
@@ -1479,6 +1501,8 @@ def charger_classement():
     "palmares": [{"saison": "2026-11", "podium": [["id", aura], …]}, …],
     "anniversaires": {"id": "MM-JJ"}, "anniversaires_fetes": "AAAA-MM-JJ", "matin_fait": "AAAA-MM-JJ",
     "matin_tagues": [id, ...],
+    "temps_de_jeu": {"semaine": "AAAA-Wss", "joueurs": {"id": {"secondes": n, "jeux": {"nom": n}}}},
+    "temps_de_jeu_exclus": [id, ...],
     "defi_jour": {"jour": "AAAA-MM-JJ", "message": id, "theme": …}, "themes_recents": […]}.
     Les clés après "palmares" n'apparaissent qu'une fois utilisées."""
     vide = {"saison": saison_actuelle(), "scores": {}, "palmares": []}
@@ -2042,6 +2066,198 @@ async def poster_mot_du_matin():
     sauver_classement(donnees)
 
 
+# ── Concours de temps de jeu ─────────────────────────────────────────────
+
+MEDAILLES = {1: "🥇", 2: "🥈", 3: "🥉"}
+RELEVE_MAX = 180  # secondes : au-delà, NBot était éteint ou bloqué, ce trou ne compte pas
+
+
+def jeu_en_cours(membre):
+    """Le jeu auquel joue le membre (ce que Discord affiche « Joue à … »), sinon None."""
+    for activite in getattr(membre, "activities", None) or ():
+        if getattr(activite, "type", None) == discord.ActivityType.playing and getattr(activite, "name", None):
+            return activite.name
+    return None
+
+
+def semaine_de(heure):
+    """« 2026-W53 » : la semaine (du lundi au dimanche) d'une date."""
+    annee, numero, _ = heure.isocalendar()
+    return f"{annee}-W{numero:02d}"
+
+
+def periode_semaine(code):
+    """« 2026-W52 » → « du 21 au 27 décembre » (ou « du 29 décembre au 4 janvier »)."""
+    try:
+        debut = datetime.date.fromisocalendar(int(code[:4]), int(code[6:]), 1)
+    except (TypeError, ValueError):
+        return "de la semaine"
+    fin = debut + datetime.timedelta(days=6)
+    def jour(d):
+        return "1er" if d.day == 1 else str(d.day)
+    if debut.month == fin.month:
+        return f"du {jour(debut)} au {jour(fin)} {MOIS[fin.month - 1]}"
+    return f"du {jour(debut)} {MOIS[debut.month - 1]} au {jour(fin)} {MOIS[fin.month - 1]}"
+
+
+def duree_lisible(secondes):
+    """79 h 30 min, 1 h 05 min, 2 h, 45 min."""
+    heures, minutes = divmod(int(secondes) // 60, 60)
+    if heures and minutes:
+        return f"{heures} h {minutes:02d} min"
+    return f"{heures} h" if heures else f"{minutes} min"
+
+
+def nombre_de_jeux(n):
+    return "1 jeu" if n == 1 else f"{n} jeux différents"
+
+
+def donnees_temps_de_jeu(donnees, semaine):
+    """Le concours enregistré dans aura.json (ou un concours vide pour cette semaine)."""
+    tdj = donnees.get("temps_de_jeu")
+    if not isinstance(tdj, dict) or not isinstance(tdj.get("joueurs"), dict) or not tdj.get("semaine"):
+        tdj = {"semaine": semaine, "joueurs": {}}
+    return tdj
+
+
+def exclus_du_concours(donnees):
+    exclus = donnees.get("temps_de_jeu_exclus")
+    return {i for i in exclus if isinstance(i, int)} if isinstance(exclus, list) else set()
+
+
+def classement_temps_de_jeu(tdj, exclus=()):
+    """[(membre, secondes, nombre de jeux)], du plus long au plus court : seulement ceux encore
+    sur le serveur, pas retirés du concours, et avec au moins une minute de jeu."""
+    lignes = []
+    for id_, fiche in tdj.get("joueurs", {}).items():
+        if not str(id_).isdigit() or not isinstance(fiche, dict) or int(id_) in exclus:
+            continue
+        membre = etat.guild.get_member(int(id_)) if etat.guild else None
+        secondes = fiche.get("secondes", 0)
+        if membre is None or not isinstance(secondes, (int, float)) or secondes < 60:
+            continue
+        lignes.append((membre, secondes, len(fiche.get("jeux") or {})))
+    lignes.sort(key=lambda ligne: -ligne[1])
+    return lignes
+
+
+def texte_podium_jeu(tdj, lignes):
+    """L'annonce du lundi : le gagnant et le podium de la semaine finie."""
+    (gagnant, secondes, jeux), suivants = lignes[0], lignes[1:max(1, TEMPS_DE_JEU_PODIUM)]
+    texte = (f"🎮 **Concours de temps de jeu : la semaine {periode_semaine(tdj['semaine'])} est finie !**\n\n"
+             f"🏆 {gagnant.mention} gagne avec **{duree_lisible(secondes)}** de jeu ({nombre_de_jeux(jeux)}) !")
+    for rang, (membre, secondes, jeux) in enumerate(suivants, 2):
+        texte += f"\n{MEDAILLES.get(rang, f'{rang}.')} {membre.mention} : {duree_lisible(secondes)} ({nombre_de_jeux(jeux)})"
+    return texte + "\n\nUn nouveau classement commence ! Tape /temps-de-jeu pour voir qui est en tête."
+
+
+async def annoncer_temps_de_jeu(tdj, exclus):
+    """Annonce le podium d'une semaine finie (sans ping). False si Discord n'a pas répondu :
+    on réessaiera dans une minute. Personne n'a joué, ou pas de salon : rien à annoncer, True."""
+    salon = salon_de(SALON_TEMPS_DE_JEU)
+    lignes = classement_temps_de_jeu(tdj, exclus)
+    if salon is None or not lignes:
+        return True
+    try:
+        await salon.send(texte_podium_jeu(tdj, lignes), allowed_mentions=discord.AllowedMentions.none())
+    except discord.HTTPException as erreur:
+        print(f"⚠️ podium du temps de jeu pas posté : {erreur}")
+        return False
+    return True
+
+
+async def compter_temps_de_jeu():
+    """Chaque minute : ajoute le temps écoulé à chaque membre en train de jouer. Quand une
+    nouvelle semaine commence, annonce d'abord le podium de celle qui est finie."""
+    if not TEMPS_DE_JEU or not intents.presences or etat.guild is None:
+        return
+    heure = maintenant()
+    semaine = semaine_de(heure)
+    donnees = charger_classement()
+    tdj = donnees_temps_de_jeu(donnees, semaine)
+    if tdj["semaine"] != semaine:  # la semaine est finie : podium, puis on repart de zéro
+        if not await annoncer_temps_de_jeu(tdj, exclus_du_concours(donnees)):
+            return
+        donnees = charger_classement()  # relu : il a pu changer pendant l'envoi
+        donnees["temps_de_jeu"] = {"semaine": semaine, "joueurs": {}}
+        sauver_classement(donnees)
+        etat.releve_jeux = heure
+        return
+    precedent, etat.releve_jeux = etat.releve_jeux, heure
+    if precedent is None:
+        return
+    ecart = round((heure - precedent).total_seconds())
+    if not 0 < ecart <= RELEVE_MAX:
+        return
+    exclus = exclus_du_concours(donnees)
+    compte = False
+    for membre in etat.guild.members:
+        jeu = None if membre.bot or membre.id in exclus else jeu_en_cours(membre)
+        if jeu is None:
+            continue
+        fiche = tdj["joueurs"].setdefault(str(membre.id), {"secondes": 0, "jeux": {}})
+        fiche["secondes"] = fiche.get("secondes", 0) + ecart
+        fiche.setdefault("jeux", {})[jeu] = fiche["jeux"].get(jeu, 0) + ecart
+        compte = True
+    if compte:
+        donnees["temps_de_jeu"] = tdj
+        sauver_classement(donnees)
+
+
+CHOIX_PARTICIPER = [discord.app_commands.Choice(name="oui", value="oui"),
+                    discord.app_commands.Choice(name="non", value="non")]
+
+
+@arbre.command(name="temps-de-jeu", description="Le concours de temps de jeu de la semaine : qui a le plus joué ?")
+@discord.app_commands.describe(participer="« non » pour te retirer du concours, « oui » pour y revenir")
+@discord.app_commands.choices(participer=CHOIX_PARTICIPER)
+async def commande_temps_de_jeu(interaction: discord.Interaction, participer: Optional[str] = None):
+    if not etat.pret:
+        await interaction.response.send_message("NBot démarre, réessaie dans quelques secondes.", ephemeral=True)
+        return
+    if not TEMPS_DE_JEU or not intents.presences:
+        await interaction.response.send_message(
+            "⏸️ Le concours de temps de jeu est en pause : NBot ne voit pas encore à quoi jouent les "
+            "membres (option « Presence Intent » à activer par Nactimel).", ephemeral=True)
+        return
+    moi = interaction.user.id
+    donnees = charger_classement()
+    tdj = donnees_temps_de_jeu(donnees, semaine_de(maintenant()))
+    exclus = exclus_du_concours(donnees)
+    choix = getattr(participer, "value", participer)
+    if choix in ("oui", "non"):
+        if choix == "non":
+            exclus.add(moi)
+            tdj["joueurs"].pop(str(moi), None)
+            reponse = ("👋 Tu ne participes plus au concours : ton temps de jeu n'est plus compté. "
+                       "Pour revenir : /temps-de-jeu participer:oui")
+        else:
+            exclus.discard(moi)
+            reponse = "🎮 C'est noté, tu participes au concours de temps de jeu !"
+        donnees["temps_de_jeu"], donnees["temps_de_jeu_exclus"] = tdj, sorted(exclus)
+        sauver_classement(donnees)
+        await interaction.response.send_message(reponse, ephemeral=True)
+        return
+    lignes = classement_temps_de_jeu(tdj, exclus)
+    texte = f"🎮 **Temps de jeu de la semaine {periode_semaine(tdj['semaine'])}**\n"
+    if not lignes:
+        texte += "\nPersonne n'a encore joué cette semaine (NBot compte ce que Discord affiche « Joue à … »)."
+    for rang, (membre, secondes, jeux) in enumerate(lignes[:10], 1):
+        texte += f"\n{MEDAILLES.get(rang, f'{rang}.')} {membre.mention} : {duree_lisible(secondes)} ({nombre_de_jeux(jeux)})"
+    mon_rang = next((rang for rang, ligne in enumerate(lignes, 1) if ligne[0].id == moi), None)
+    if moi in exclus:
+        texte += "\n\nTu ne participes pas au concours. Pour revenir : /temps-de-jeu participer:oui"
+    elif mon_rang:
+        texte += (f"\n\nToi : {'1er' if mon_rang == 1 else f'{mon_rang}e'} avec "
+                  f"{duree_lisible(lignes[mon_rang - 1][1])}.")
+    else:
+        texte += ("\n\nToi : pas encore de temps de jeu cette semaine. NBot ne le voit que si ton "
+                  "activité est partagée (Paramètres → Confidentialité de l'activité).")
+    salon = salon_de(SALON_TEMPS_DE_JEU)
+    texte += f"\nLe podium sera annoncé lundi dans {salon.mention if salon else '#' + SALON_TEMPS_DE_JEU}."
+    await interaction.response.send_message(texte, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+
+
 groupe_anniversaire = discord.app_commands.Group(name="anniversaire",
                                                  description="Enregistre ton anniversaire : NBot te le souhaitera")
 CHOIX_MOIS = [discord.app_commands.Choice(name=nom, value=numero) for numero, nom in enumerate(MOIS, 1)]
@@ -2198,10 +2414,10 @@ async def clic_je_viens(interaction):
 # ── Veille (chaque minute) et passage en ligne ───────────────────────────
 
 async def tour_de_veille():
-    """Ce que NBot vérifie chaque minute : saison, défi du jour, anniversaires, mot du matin. Un
-    souci dans l'un n'empêche pas les autres."""
+    """Ce que NBot vérifie chaque minute : saison, défi du jour, anniversaires, mot du matin, temps
+    de jeu. Un souci dans l'un n'empêche pas les autres."""
     for tache in (lambda: changer_de_saison_si_besoin(etat.guild, etat.roles, etat.salons),
-                  gerer_defi_du_jour, souhaiter_anniversaires, poster_mot_du_matin):
+                  gerer_defi_du_jour, souhaiter_anniversaires, poster_mot_du_matin, compter_temps_de_jeu):
         try:
             await tache()
         except Exception:
@@ -2474,7 +2690,7 @@ async def on_ready():
             await client.close()
             return
         await passer_en_ligne(guild, roles, salons, postes)
-        print(f"\n🛡️  NBot en ligne : /battle, /aura, /lfg, /anniversaire"
+        print(f"\n🛡️  NBot en ligne : /battle, /aura, /lfg, /anniversaire, /temps-de-jeu"
               f"{', défi du jour à ' + str(DEFI_JOUR_HEURE) + 'h' if DEFI_DU_JOUR else ''}, 👍/👎 sous les "
               f"propositions{', historique dans #logs' if HISTORIQUE_NBOT else ''}. "
               + ("Hébergé : il reste en ligne 24h/24." if HEBERGE else
@@ -2500,12 +2716,36 @@ def lire_token():
              "ou dans un fichier token.txt à côté du script, avec juste le token dedans.")
 
 
+async def demarrer(token):
+    """Comme client.run(), avec une roue de secours : si PRESENCE INTENT n'est pas activé dans le
+    Developer Portal, Discord refuse la connexion ; NBot se reconnecte alors sans. Tout marche,
+    sauf le concours de temps de jeu (en pause jusqu'à ce que l'option soit activée)."""
+    async with client:
+        await client.login(token)
+        try:
+            await client.connect()
+        except discord.PrivilegedIntentsRequired:
+            if not intents.presences:
+                raise  # c'est SERVER MEMBERS ou MESSAGE CONTENT qui manque : NBot en a besoin
+            print("⚠️ PRESENCE INTENT n'est pas activé : NBot démarre sans le concours de temps de jeu.\n"
+                  "   Pour l'avoir : Developer Portal → ton appli → Bot → Privileged Gateway Intents → "
+                  "PRESENCE INTENT, Save Changes, puis relance NBot.")
+            intents.presences = False
+            interne = getattr(getattr(client, "_connection", None), "_intents", None)
+            if interne is not None:  # discord.py garde en principe le même objet ; au cas où
+                interne.presences = False
+            await client.connect()
+
+
 if __name__ == "__main__":
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # pour les emojis sous Windows
     token = lire_token()
     try:
-        client.run(token, log_level=logging.WARNING)
+        discord.utils.setup_logging(level=logging.WARNING, root=False)
+        asyncio.run(demarrer(token))
+    except KeyboardInterrupt:
+        pass  # Ctrl+C (ou l'arrêt du conteneur) : NBot s'arrête proprement
     except discord.LoginFailure:
         print("❌ Token invalide. Regénère-le : Developer Portal → ton appli → Bot → Reset Token.")
     except discord.PrivilegedIntentsRequired:

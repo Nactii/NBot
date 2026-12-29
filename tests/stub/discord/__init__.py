@@ -121,6 +121,7 @@ class Colour:
 class Intents:
     members = False
     message_content = False
+    presences = False
 
     @classmethod
     def default(cls):
@@ -176,6 +177,16 @@ class VoiceChannel:
 
 class CategoryChannel:
     pass
+
+
+class ActivityType(_enum.Enum):
+    unknown = -1
+    playing = 0
+    streaming = 1
+    listening = 2
+    watching = 3
+    custom = 4
+    competing = 5
 
 
 class ContentFilter(_enum.Enum):

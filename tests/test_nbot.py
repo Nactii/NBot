@@ -1,5 +1,6 @@
 """Tests hors ligne de NBot : battles, duels, /battle, classement, saisons, rôle de légende,
-garde des droits, historique, /aura, défi du jour, anniversaires, /lfg, veille (et plus de niveaux)
+garde des droits, historique, /aura, défi du jour, anniversaires, /lfg, veille, mot du matin,
+temps de jeu (et plus de niveaux)
 (faux discord.py, aucun réseau, rien n'est écrit à côté du vrai script).
 Usage, depuis le dossier du dépôt : py -I tests/test_nbot.py   (ou python3 -I tests/test_nbot.py)
 Pour tester un autre fichier : py -I tests/test_nbot.py chemin/vers/setup_serveur.py"""
@@ -96,6 +97,8 @@ verifie(str(S.FUSEAU) == "Europe/Paris" and vrai_maintenant().tzinfo is S.FUSEAU
         and vraie_saison() == vrai_maintenant().strftime("%Y-%m"), "heure de Paris")
 mentionnables = {r["nom"] for r in S.ROLES if r["mentionnable"]}
 verifie(mentionnables == {S.ROLE_ADMINS}, mentionnables)  # les membres ne pinguent plus @Gaming & co
+verifie(S.SALON_TEMPS_DE_JEU == S.SALON_AUTRES_SUJETS in noms_disc and S.intents.presences is True
+        and "/temps-de-jeu" in bienvenue, "concours de temps de jeu dans #autres-sujets")
 print("1. config : OK")
 
 # ── 2. Aura d'un message ───────────────────────────────────────────────────
@@ -499,10 +502,10 @@ def interaction(user, salon=ARENE):
 
 
 verifie(S.arbre.commandes["battle"] is S.commande_battle, "commande enregistrée")
-verifie(set(S.arbre.commandes) == {"battle", "aura", "lfg", "anniversaire"}
+verifie(set(S.arbre.commandes) == {"battle", "aura", "lfg", "anniversaire", "temps-de-jeu"}
         and S.arbre.commandes["anniversaire"] is S.groupe_anniversaire
         and set(S.groupe_anniversaire.commandes) == {"ajouter", "retirer"}, S.arbre.commandes)
-for fonction in (S.commande_aura, S.commande_lfg, S.anniversaire_ajouter):
+for fonction in (S.commande_aura, S.commande_lfg, S.anniversaire_ajouter, S.commande_temps_de_jeu):
     for options in fonction.options_discord:
         for texte_option in options.values():
             if isinstance(texte_option, str):
@@ -1020,15 +1023,16 @@ def note(nom, plante=False):
 
 
 vraies_taches = (S.changer_de_saison_si_besoin, S.gerer_defi_du_jour, S.souhaiter_anniversaires,
-                 S.poster_mot_du_matin)
-S.changer_de_saison_si_besoin, S.gerer_defi_du_jour, S.souhaiter_anniversaires, S.poster_mot_du_matin = (
-    note("saison"), note("défi", plante=True), note("anniversaires"), note("matin"))
+                 S.poster_mot_du_matin, S.compter_temps_de_jeu)
+(S.changer_de_saison_si_besoin, S.gerer_defi_du_jour, S.souhaiter_anniversaires, S.poster_mot_du_matin,
+ S.compter_temps_de_jeu) = (note("saison"), note("défi", plante=True), note("anniversaires"), note("matin"),
+                            note("temps de jeu"))
 with contextlib.redirect_stderr(io.StringIO()) as erreurs:
     asyncio.run(S.tour_de_veille())
-(S.changer_de_saison_si_besoin, S.gerer_defi_du_jour, S.souhaiter_anniversaires,
- S.poster_mot_du_matin) = vraies_taches
-verifie(appels_veille == ["saison", "défi", "anniversaires", "matin"] and "boum" in erreurs.getvalue(),
-        appels_veille)
+(S.changer_de_saison_si_besoin, S.gerer_defi_du_jour, S.souhaiter_anniversaires, S.poster_mot_du_matin,
+ S.compter_temps_de_jeu) = vraies_taches
+verifie(appels_veille == ["saison", "défi", "anniversaires", "matin", "temps de jeu"]
+        and "boum" in erreurs.getvalue(), appels_veille)
 attentes, tours = [], []
 
 
@@ -1223,4 +1227,178 @@ verifie(S.texte_matin(depart, M[ALICE.id]).endswith("\n\n✨ <@11> est incroyabl
 S.COMPLIMENTS_MATIN = vrais_compliments
 del SERVEUR.membres[UN_BOT.id], SERVEUR.membres[99], MATIN.permissions_for
 print("17. mot du matin : OK")
+
+# ── 18. Concours de temps de jeu ──────────────────────────────────────────
+AUTRES = Salon(507)
+S.etat.salons[S.SALON_TEMPS_DE_JEU] = (AUTRES, *config_du_salon(S.SALON_TEMPS_DE_JEU))
+JOUE = discord.ActivityType.playing
+
+
+def joue(*noms, type_=JOUE):
+    return tuple(NS(type=type_, name=nom) for nom in noms)
+
+
+verifie(S.jeu_en_cours(NS(activities=joue("Minecraft"))) == "Minecraft"
+        and S.jeu_en_cours(NS(activities=(NS(type=discord.ActivityType.listening, name="Spotify"),)
+                                         + joue("Valorant"))) == "Valorant"
+        and S.jeu_en_cours(NS(activities=joue("Spotify", type_=discord.ActivityType.listening))) is None
+        and S.jeu_en_cours(NS(activities=())) is None and S.jeu_en_cours(NS()) is None, "jeu en cours")
+verifie([S.duree_lisible(s) for s in (59, 60, 45 * 60, 3600, 3900, 79 * 3600 + 30 * 60)]
+        == ["0 min", "1 min", "45 min", "1 h", "1 h 05 min", "79 h 30 min"], "durées")
+verifie(S.semaine_de(dt.datetime(2026, 12, 29, 20, 0)) == "2026-W53"
+        and S.semaine_de(dt.datetime(2027, 1, 4, 0, 0)) == "2027-W01"
+        and S.periode_semaine("2026-W52") == "du 21 au 27 décembre"
+        and S.periode_semaine("2026-W53") == "du 28 décembre au 3 janvier"
+        and S.periode_semaine("2027-W05") == "du 1er au 7 février"
+        and S.periode_semaine("n'importe quoi") == "de la semaine", S.periode_semaine("2026-W53"))
+
+# Le relevé de chaque minute
+for m in M.values():
+    m.activities = ()
+SERVEUR.membres[UN_BOT.id] = Membre(UN_BOT)
+SERVEUR.membres[UN_BOT.id].activities = joue("Minecraft")  # les bots ne comptent pas
+M[ALICE.id].activities = joue("Minecraft")
+M[BOB.id].activities = (NS(type=discord.ActivityType.listening, name="Spotify"),)  # musique : pas un jeu
+M[CAROL.id].activities = joue("Fortnite")  # elle s'est retirée du concours
+ecrire({"saison": "2026-12", "scores": {}, "palmares": [], "temps_de_jeu_exclus": [CAROL.id]})
+S.etat.releve_jeux = None
+
+
+def releve(annee, mois, jour, heure, minute=0, seconde=0):
+    moment[0] = dt.datetime(annee, mois, jour, heure, minute, seconde)
+    asyncio.run(S.compter_temps_de_jeu())
+
+
+def fiches():
+    return lire().get("temps_de_jeu", {}).get("joueurs", {})
+
+
+releve(2026, 12, 29, 20, 0)  # premier relevé après le démarrage : rien à compter encore
+verifie(fiches() == {} and "temps_de_jeu" not in lire(), lire())
+releve(2026, 12, 29, 20, 1)
+verifie(fiches() == {str(ALICE.id): {"secondes": 60, "jeux": {"Minecraft": 60}}}
+        and lire()["temps_de_jeu"]["semaine"] == "2026-W53", lire())
+M[ALICE.id].activities = joue("Valorant")
+M[BOB.id].activities = joue("Rocket League")
+releve(2026, 12, 29, 20, 2, 1)
+verifie(fiches() == {str(ALICE.id): {"secondes": 121, "jeux": {"Minecraft": 60, "Valorant": 61}},
+                     str(BOB.id): {"secondes": 61, "jeux": {"Rocket League": 61}}}, fiches())
+releve(2026, 12, 29, 20, 30)  # 28 minutes sans relevé : NBot était éteint, ça ne compte pas
+releve(2026, 12, 29, 20, 31)
+verifie(fiches()[str(ALICE.id)]["secondes"] == 181 and fiches()[str(BOB.id)]["secondes"] == 121, fiches())
+S.intents.presences = False  # option pas activée : rien n'est compté
+releve(2026, 12, 29, 20, 32)
+verifie(fiches()[str(ALICE.id)]["secondes"] == 181, "sans PRESENCE INTENT")
+S.intents.presences = True
+
+# /temps-de-jeu : le classement en cours (rien que pour soi), se retirer, revenir
+i = interaction(M[BOB.id], AUTRES)
+asyncio.run(S.commande_temps_de_jeu(i))
+texte, prive = i.response.messages[0]
+verifie(prive and i.response.kw[0]["allowed_mentions"].users is False
+        and "du 28 décembre au 3 janvier" in texte
+        and f"🥇 {ALICE.mention} : 3 min (2 jeux différents)" in texte
+        and f"🥈 {BOB.mention} : 2 min (1 jeu)" in texte and "Toi : 2e avec 2 min." in texte
+        and AUTRES.mention in texte and CAROL.mention not in texte, texte)
+i = interaction(M[DAVE.id], AUTRES)
+asyncio.run(S.commande_temps_de_jeu(i))
+verifie("Toi : pas encore de temps de jeu" in i.response.messages[0][0], i.response.messages[0][0])
+i = interaction(M[BOB.id], AUTRES)
+asyncio.run(S.commande_temps_de_jeu(i, NS(value="non")))  # comme un Choice de discord.py
+verifie(i.response.messages[0][1] and BOB.id in lire()["temps_de_jeu_exclus"]
+        and str(BOB.id) not in fiches(), lire())
+releve(2026, 12, 29, 20, 33)
+verifie(str(BOB.id) not in fiches(), "retiré : plus compté")
+i = interaction(M[BOB.id], AUTRES)
+asyncio.run(S.commande_temps_de_jeu(i))
+verifie("Tu ne participes pas" in i.response.messages[0][0], i.response.messages[0][0])
+i = interaction(M[BOB.id], AUTRES)
+asyncio.run(S.commande_temps_de_jeu(i, "oui"))
+releve(2026, 12, 29, 20, 34)
+verifie(lire()["temps_de_jeu_exclus"] == [CAROL.id] and fiches()[str(BOB.id)]["secondes"] == 60, lire())
+S.intents.presences = False
+i = interaction(M[BOB.id], AUTRES)
+asyncio.run(S.commande_temps_de_jeu(i))
+verifie("en pause" in i.response.messages[0][0] and i.response.messages[0][1], i.response.messages)
+S.intents.presences = True
+
+# Le lundi : le podium de la semaine finie, sans ping, puis on repart de zéro
+heures = {ALICE.id: 79 * 3600 + 30 * 60, BOB.id: 40 * 3600 + 10 * 60, DAVE.id: 12 * 3600 + 5 * 60,
+          ERIN.id: 3 * 3600, FRANK.id: 45 * 60, GINA.id: 20 * 60, CAROL.id: 99 * 3600, 4242: 50 * 3600}
+semaine_finie = {"semaine": "2026-W53", "joueurs": {
+    str(qui): {"secondes": s, "jeux": {"Minecraft": s} if qui != ALICE.id else {"Minecraft": 1, "Valorant": s - 1}}
+    for qui, s in heures.items()}}
+semaine_finie["joueurs"]["777"] = {"secondes": 30, "jeux": {"Tetris": 30}}  # moins d'une minute
+donnees = lire()
+donnees["temps_de_jeu"] = semaine_finie
+ecrire(donnees)
+AUTRES.panne = True
+with contextlib.redirect_stdout(io.StringIO()):
+    releve(2027, 1, 4, 0, 0)
+verifie(AUTRES.envois == [] and lire()["temps_de_jeu"]["semaine"] == "2026-W53", "panne : on réessaie")
+AUTRES.panne = False
+releve(2027, 1, 4, 0, 1)
+annonce = AUTRES.envois[-1]
+verifie(len(AUTRES.envois) == 1 and AUTRES.messages[-1].kw["allowed_mentions"].users is False
+        and annonce.startswith("🎮 **Concours de temps de jeu : la semaine du 28 décembre au 3 janvier est finie !**")
+        and f"🏆 {ALICE.mention} gagne avec **79 h 30 min** de jeu (2 jeux différents) !" in annonce
+        and f"🥈 {BOB.mention} : 40 h 10 min (1 jeu)" in annonce and f"🥉 {DAVE.mention} : 12 h 05 min" in annonce
+        and f"4. {ERIN.mention} : 3 h" in annonce and f"5. {FRANK.mention} : 45 min" in annonce
+        and GINA.mention not in annonce  # le podium s'arrête à TEMPS_DE_JEU_PODIUM
+        and CAROL.mention not in annonce and "<@4242>" not in annonce and "<@777>" not in annonce
+        and annonce.endswith("Tape /temps-de-jeu pour voir qui est en tête."), annonce)
+verifie(lire()["temps_de_jeu"] == {"semaine": "2027-W01", "joueurs": {}}, lire()["temps_de_jeu"])
+releve(2027, 1, 4, 0, 2)
+verifie(len(AUTRES.envois) == 1 and fiches()[str(ALICE.id)]["secondes"] == 60, "une seule annonce")
+for m in M.values():
+    m.activities = ()
+releve(2027, 1, 11, 0, 0)  # semaine suivante : seulement 1 min d'Alice
+verifie(len(AUTRES.envois) == 2 and "gagne avec **1 min** de jeu (1 jeu)" in AUTRES.envois[-1], AUTRES.envois[-1])
+releve(2027, 1, 18, 0, 0)  # personne n'a joué : pas d'annonce
+verifie(len(AUTRES.envois) == 2 and lire()["temps_de_jeu"]["semaine"] == "2027-W03", "rien à annoncer")
+donnees = lire()
+donnees["temps_de_jeu"] = "abîmé"
+ecrire(donnees)
+releve(2027, 1, 18, 0, 1)
+M[ALICE.id].activities = joue("Minecraft")
+releve(2027, 1, 18, 0, 2)
+verifie(len(AUTRES.envois) == 2 and lire()["temps_de_jeu"] == {
+    "semaine": "2027-W03", "joueurs": {str(ALICE.id): {"secondes": 60, "jeux": {"Minecraft": 60}}}},
+    "aura.json abîmé : on repart à zéro, sans planter")
+M[ALICE.id].activities = ()
+del SERVEUR.membres[UN_BOT.id]
+
+# Le démarrage : sans PRESENCE INTENT activé, NBot se reconnecte sans (au lieu de s'arrêter)
+class FauxClient:
+    def __init__(self):
+        self.connexions, self._connection = [], NS(_intents=S.intents)
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *erreur):
+        return False
+
+    async def login(self, token):
+        self.token = token
+
+    async def connect(self):
+        self.connexions.append(S.intents.presences)
+        if S.intents.presences or not S.intents.members:
+            raise discord.PrivilegedIntentsRequired()
+
+
+vrai_client, S.client = S.client, FauxClient()
+with contextlib.redirect_stdout(io.StringIO()) as sortie:
+    asyncio.run(S.demarrer("jeton"))
+verifie(S.client.connexions == [True, False] and S.intents.presences is False and S.client.token == "jeton"
+        and "PRESENCE INTENT" in sortie.getvalue(), S.client.connexions)
+S.client, S.intents.members = FauxClient(), False  # s'il manque SERVER MEMBERS : on s'arrête avec le message
+try:
+    asyncio.run(S.demarrer("jeton"))
+    verifie(False, "aurait dû s'arrêter")
+except discord.PrivilegedIntentsRequired:
+    verifie(S.client.connexions == [False], S.client.connexions)
+S.client, S.intents.members, S.intents.presences = vrai_client, True, True
+print("18. concours de temps de jeu : OK")
 print(f"\nTout est bon : {compte} vérifications.")
