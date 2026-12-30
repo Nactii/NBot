@@ -181,8 +181,9 @@ Règles voulues par le propriétaire
   • Concours de temps de jeu (#💭・autres-sujets, demandé par Nactimel en déc. 2026, « comme le
     classement de jeu de Discord », sans ping) : chaque minute, compter_temps_de_jeu() ajoute le
     temps écoulé à ceux dont Discord affiche « Joue à … » (PRESENCE INTENT ; trou de plus de
-    RELEVE_MAX = NBot éteint, pas compté). Semaine du lundi au dimanche ("temps_de_jeu" dans
-    aura.json) ; le lundi à minuit, podium dans SALON_TEMPS_DE_JEU puis remise à zéro. Si
+    RELEVE_MAX = NBot éteint, pas compté). D'abord à la semaine, puis À LA JOURNÉE à sa demande
+    (« reset à 18h ») : de TEMPS_DE_JEU_HEURE à la même heure le lendemain ("temps_de_jeu" dans
+    aura.json) ; à cette heure-là, podium dans SALON_TEMPS_DE_JEU puis remise à zéro. Si
     l'envoi échoue, nouvel essai à la minute suivante. /temps-de-jeu : classement en cours (rien
     que pour soi), et participer:non pour se retirer ("temps_de_jeu_exclus").
   • Anniversaires (#🎂・anniversaires dans DISCUSSIONS, salon demandé par Nactimel) :
@@ -431,7 +432,7 @@ CATEGORIES = [
               lecture_seule=True, avant=["☀️・bonjour"]),
         texte("📸・médias", "Images, vidéos, memes…"),
         texte("📱・réseaux-sociaux", "TikTok, Insta, YouTube, Twitch…"),
-        texte(SALON_AUTRES_SUJETS, "Tout ce qui ne rentre pas ailleurs · le lundi, le podium du temps de jeu 🎮"),
+        texte(SALON_AUTRES_SUJETS, "Tout ce qui ne rentre pas ailleurs · chaque jour, le podium du temps de jeu 🎮"),
         texte(SALON_BATTLE, "Tape /battle pour défier quelqu'un en duel d'aura ou lancer une battle avec tout "
                             "le salon · /aura pour voir ta carte · un défi du jour chaque jour"),
         texte(SALON_CLASSEMENT, "Le podium des joueurs qui ont le plus d'aura (battles, duels et défi du jour)",
@@ -660,14 +661,15 @@ COMPLIMENTS_MATIN = [  # {membre} = le membre tagué ce jour-là
 ]
 
 # ── Concours de temps de jeu ── (NBot en ligne ; heure de Paris)
-# NBot compte le temps que chacun passe sur des jeux (ce que Discord affiche « Joue à … »), du
-# lundi au dimanche. Le lundi à minuit, il annonce le podium de la semaine dans
-# SALON_TEMPS_DE_JEU, sans ping. /temps-de-jeu montre le classement en cours (et permet de
-# se retirer du concours). Il faut activer PRESENCE INTENT dans le Developer Portal ; sinon
-# NBot démarre quand même, sans le concours.
+# NBot compte le temps que chacun passe sur des jeux (ce que Discord affiche « Joue à … »).
+# Chaque jour à TEMPS_DE_JEU_HEURE, il annonce le podium des dernières 24 h dans
+# SALON_TEMPS_DE_JEU, sans ping, et le compteur repart à zéro. /temps-de-jeu montre le
+# classement en cours (et permet de se retirer du concours). Il faut activer PRESENCE INTENT
+# dans le Developer Portal ; sinon NBot démarre quand même, sans le concours.
 TEMPS_DE_JEU = True
 SALON_TEMPS_DE_JEU = SALON_AUTRES_SUJETS
-TEMPS_DE_JEU_PODIUM = 5  # combien de joueurs dans l'annonce du lundi
+TEMPS_DE_JEU_HEURE = 18  # chaque jour à cette heure : podium, puis remise à zéro
+TEMPS_DE_JEU_PODIUM = 5  # combien de joueurs dans l'annonce
 
 # ── Sécurité ──
 # Toujours appliqué : le filtre de Discord qui bloque les images -18 est mis sur « tous les
@@ -698,7 +700,7 @@ En arrivant, tu as accepté les règles (elles sont dans #📜・règles) et cho
 👋 Viens dire bonjour dans #💬・nouveaux-arrivants ou en vocal dans 👋 Accueil !
 🗿 Montre ton aura dans #✨・battle-d’aura : /battle, le défi du jour, et /aura pour voir ta carte.
 🎂 Enregistre ton anniversaire avec /anniversaire : NBot te le souhaitera !
-🎮 Chaque semaine, concours de temps de jeu : /temps-de-jeu pour voir qui a le plus joué.
+🎮 Chaque jour, concours de temps de jeu : /temps-de-jeu pour voir qui a le plus joué.
 """,
     SALON_REGLES: ("**📜 Règles du serveur**\n\n" + "\n".join(f"{i}. {r}" for i, r in enumerate(REGLES, 1))
                    + "\n\n✅ Tu les as acceptées en rejoignant le serveur : sans ça, impossible d'écrire."),
@@ -1501,7 +1503,7 @@ def charger_classement():
     "palmares": [{"saison": "2026-11", "podium": [["id", aura], …]}, …],
     "anniversaires": {"id": "MM-JJ"}, "anniversaires_fetes": "AAAA-MM-JJ", "matin_fait": "AAAA-MM-JJ",
     "matin_tagues": [id, ...],
-    "temps_de_jeu": {"semaine": "AAAA-Wss", "joueurs": {"id": {"secondes": n, "jeux": {"nom": n}}}},
+    "temps_de_jeu": {"periode": "AAAA-MM-JJ", "joueurs": {"id": {"secondes": n, "jeux": {"nom": n}}}},
     "temps_de_jeu_exclus": [id, ...],
     "defi_jour": {"jour": "AAAA-MM-JJ", "message": id, "theme": …}, "themes_recents": […]}.
     Les clés après "palmares" n'apparaissent qu'une fois utilisées."""
@@ -2080,24 +2082,35 @@ def jeu_en_cours(membre):
     return None
 
 
-def semaine_de(heure):
-    """« 2026-W53 » : la semaine (du lundi au dimanche) d'une date."""
-    annee, numero, _ = heure.isocalendar()
-    return f"{annee}-W{numero:02d}"
+def periode_de(heure):
+    """« 2026-12-29 » : le concours en cours, du 29 décembre à TEMPS_DE_JEU_HEURE jusqu'au
+    lendemain à la même heure."""
+    debut = heure.date()
+    if heure.hour < TEMPS_DE_JEU_HEURE:
+        debut -= datetime.timedelta(days=1)
+    return debut.isoformat()
 
 
-def periode_semaine(code):
-    """« 2026-W52 » → « du 21 au 27 décembre » (ou « du 29 décembre au 4 janvier »)."""
+def jour_et_mois(date):
+    return f"{'1er' if date.day == 1 else date.day} {MOIS[date.month - 1]}"
+
+
+def texte_periode(code):
+    """« 2026-12-29 » → « du 29 décembre 18 h au 30 décembre 18 h »."""
     try:
-        debut = datetime.date.fromisocalendar(int(code[:4]), int(code[6:]), 1)
+        debut = datetime.date.fromisoformat(code)
     except (TypeError, ValueError):
-        return "de la semaine"
-    fin = debut + datetime.timedelta(days=6)
-    def jour(d):
-        return "1er" if d.day == 1 else str(d.day)
-    if debut.month == fin.month:
-        return f"du {jour(debut)} au {jour(fin)} {MOIS[fin.month - 1]}"
-    return f"du {jour(debut)} {MOIS[debut.month - 1]} au {jour(fin)} {MOIS[fin.month - 1]}"
+        return "du jour"
+    fin = debut + datetime.timedelta(days=1)
+    return f"du {jour_et_mois(debut)} {TEMPS_DE_JEU_HEURE} h au {jour_et_mois(fin)} {TEMPS_DE_JEU_HEURE} h"
+
+
+def prochain_podium():
+    """« aujourd'hui à 18 h » ou « demain à 18 h » : la fin du concours en cours."""
+    heure = maintenant()
+    fin = datetime.date.fromisoformat(periode_de(heure)) + datetime.timedelta(days=1)
+    jour = "aujourd'hui" if fin == heure.date() else "demain"
+    return f"{jour} à {TEMPS_DE_JEU_HEURE} h"
 
 
 def duree_lisible(secondes):
@@ -2112,12 +2125,19 @@ def nombre_de_jeux(n):
     return "1 jeu" if n == 1 else f"{n} jeux différents"
 
 
-def donnees_temps_de_jeu(donnees, semaine):
-    """Le concours enregistré dans aura.json (ou un concours vide pour cette semaine)."""
+def donnees_temps_de_jeu(donnees, periode):
+    """Le concours enregistré dans aura.json (ou un concours vide pour cette période). Un concours
+    de l'ancienne formule (à la semaine, déc. 2026) devient celui de la veille : son podium est
+    annoncé tout de suite, puis tout repart à zéro."""
     tdj = donnees.get("temps_de_jeu")
-    if not isinstance(tdj, dict) or not isinstance(tdj.get("joueurs"), dict) or not tdj.get("semaine"):
-        tdj = {"semaine": semaine, "joueurs": {}}
-    return tdj
+    if not isinstance(tdj, dict) or not isinstance(tdj.get("joueurs"), dict):
+        return {"periode": periode, "joueurs": {}}
+    if isinstance(tdj.get("periode"), str) and tdj["periode"]:
+        return tdj
+    if tdj.get("semaine"):
+        veille = datetime.date.fromisoformat(periode) - datetime.timedelta(days=1)
+        return {"periode": veille.isoformat(), "joueurs": tdj["joueurs"]}
+    return {"periode": periode, "joueurs": {}}
 
 
 def exclus_du_concours(donnees):
@@ -2142,17 +2162,18 @@ def classement_temps_de_jeu(tdj, exclus=()):
 
 
 def texte_podium_jeu(tdj, lignes):
-    """L'annonce du lundi : le gagnant et le podium de la semaine finie."""
+    """L'annonce de TEMPS_DE_JEU_HEURE : le gagnant et le podium du concours qui vient de finir."""
     (gagnant, secondes, jeux), suivants = lignes[0], lignes[1:max(1, TEMPS_DE_JEU_PODIUM)]
-    texte = (f"🎮 **Concours de temps de jeu : la semaine {periode_semaine(tdj['semaine'])} est finie !**\n\n"
+    texte = (f"🎮 **Concours de temps de jeu : les résultats du jour !**\n*({texte_periode(tdj['periode'])})*\n\n"
              f"🏆 {gagnant.mention} gagne avec **{duree_lisible(secondes)}** de jeu ({nombre_de_jeux(jeux)}) !")
     for rang, (membre, secondes, jeux) in enumerate(suivants, 2):
         texte += f"\n{MEDAILLES.get(rang, f'{rang}.')} {membre.mention} : {duree_lisible(secondes)} ({nombre_de_jeux(jeux)})"
-    return texte + "\n\nUn nouveau classement commence ! Tape /temps-de-jeu pour voir qui est en tête."
+    return texte + (f"\n\nUn nouveau classement commence, résultats {prochain_podium()} ! "
+                    "Tape /temps-de-jeu pour voir qui est en tête.")
 
 
 async def annoncer_temps_de_jeu(tdj, exclus):
-    """Annonce le podium d'une semaine finie (sans ping). False si Discord n'a pas répondu :
+    """Annonce le podium d'un concours fini (sans ping). False si Discord n'a pas répondu :
     on réessaiera dans une minute. Personne n'a joué, ou pas de salon : rien à annoncer, True."""
     salon = salon_de(SALON_TEMPS_DE_JEU)
     lignes = classement_temps_de_jeu(tdj, exclus)
@@ -2167,19 +2188,19 @@ async def annoncer_temps_de_jeu(tdj, exclus):
 
 
 async def compter_temps_de_jeu():
-    """Chaque minute : ajoute le temps écoulé à chaque membre en train de jouer. Quand une
-    nouvelle semaine commence, annonce d'abord le podium de celle qui est finie."""
+    """Chaque minute : ajoute le temps écoulé à chaque membre en train de jouer. À
+    TEMPS_DE_JEU_HEURE, annonce d'abord le podium du concours qui vient de finir."""
     if not TEMPS_DE_JEU or not intents.presences or etat.guild is None:
         return
     heure = maintenant()
-    semaine = semaine_de(heure)
+    periode = periode_de(heure)
     donnees = charger_classement()
-    tdj = donnees_temps_de_jeu(donnees, semaine)
-    if tdj["semaine"] != semaine:  # la semaine est finie : podium, puis on repart de zéro
+    tdj = donnees_temps_de_jeu(donnees, periode)
+    if tdj["periode"] != periode:  # le concours est fini : podium, puis on repart de zéro
         if not await annoncer_temps_de_jeu(tdj, exclus_du_concours(donnees)):
             return
         donnees = charger_classement()  # relu : il a pu changer pendant l'envoi
-        donnees["temps_de_jeu"] = {"semaine": semaine, "joueurs": {}}
+        donnees["temps_de_jeu"] = {"periode": periode, "joueurs": {}}
         sauver_classement(donnees)
         etat.releve_jeux = heure
         return
@@ -2208,7 +2229,8 @@ CHOIX_PARTICIPER = [discord.app_commands.Choice(name="oui", value="oui"),
                     discord.app_commands.Choice(name="non", value="non")]
 
 
-@arbre.command(name="temps-de-jeu", description="Le concours de temps de jeu de la semaine : qui a le plus joué ?")
+@arbre.command(name="temps-de-jeu",
+               description=f"Le concours de temps de jeu du jour : qui a le plus joué depuis {TEMPS_DE_JEU_HEURE} h ?")
 @discord.app_commands.describe(participer="« non » pour te retirer du concours, « oui » pour y revenir")
 @discord.app_commands.choices(participer=CHOIX_PARTICIPER)
 async def commande_temps_de_jeu(interaction: discord.Interaction, participer: Optional[str] = None):
@@ -2222,7 +2244,7 @@ async def commande_temps_de_jeu(interaction: discord.Interaction, participer: Op
         return
     moi = interaction.user.id
     donnees = charger_classement()
-    tdj = donnees_temps_de_jeu(donnees, semaine_de(maintenant()))
+    tdj = donnees_temps_de_jeu(donnees, periode_de(maintenant()))
     exclus = exclus_du_concours(donnees)
     choix = getattr(participer, "value", participer)
     if choix in ("oui", "non"):
@@ -2239,9 +2261,9 @@ async def commande_temps_de_jeu(interaction: discord.Interaction, participer: Op
         await interaction.response.send_message(reponse, ephemeral=True)
         return
     lignes = classement_temps_de_jeu(tdj, exclus)
-    texte = f"🎮 **Temps de jeu de la semaine {periode_semaine(tdj['semaine'])}**\n"
+    texte = f"🎮 **Temps de jeu {texte_periode(tdj['periode'])}**\n"
     if not lignes:
-        texte += "\nPersonne n'a encore joué cette semaine (NBot compte ce que Discord affiche « Joue à … »)."
+        texte += "\nPersonne n'a encore joué (NBot compte ce que Discord affiche « Joue à … »)."
     for rang, (membre, secondes, jeux) in enumerate(lignes[:10], 1):
         texte += f"\n{MEDAILLES.get(rang, f'{rang}.')} {membre.mention} : {duree_lisible(secondes)} ({nombre_de_jeux(jeux)})"
     mon_rang = next((rang for rang, ligne in enumerate(lignes, 1) if ligne[0].id == moi), None)
@@ -2251,10 +2273,10 @@ async def commande_temps_de_jeu(interaction: discord.Interaction, participer: Op
         texte += (f"\n\nToi : {'1er' if mon_rang == 1 else f'{mon_rang}e'} avec "
                   f"{duree_lisible(lignes[mon_rang - 1][1])}.")
     else:
-        texte += ("\n\nToi : pas encore de temps de jeu cette semaine. NBot ne le voit que si ton "
+        texte += (f"\n\nToi : pas encore de temps de jeu depuis {TEMPS_DE_JEU_HEURE} h. NBot ne le voit que si ton "
                   "activité est partagée (Paramètres → Confidentialité de l'activité).")
     salon = salon_de(SALON_TEMPS_DE_JEU)
-    texte += f"\nLe podium sera annoncé lundi dans {salon.mention if salon else '#' + SALON_TEMPS_DE_JEU}."
+    texte += f"\nLe podium sera annoncé {prochain_podium()} dans {salon.mention if salon else '#' + SALON_TEMPS_DE_JEU}."
     await interaction.response.send_message(texte, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
 

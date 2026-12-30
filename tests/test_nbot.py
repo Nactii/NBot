@@ -1245,12 +1245,20 @@ verifie(S.jeu_en_cours(NS(activities=joue("Minecraft"))) == "Minecraft"
         and S.jeu_en_cours(NS(activities=())) is None and S.jeu_en_cours(NS()) is None, "jeu en cours")
 verifie([S.duree_lisible(s) for s in (59, 60, 45 * 60, 3600, 3900, 79 * 3600 + 30 * 60)]
         == ["0 min", "1 min", "45 min", "1 h", "1 h 05 min", "79 h 30 min"], "durées")
-verifie(S.semaine_de(dt.datetime(2026, 12, 29, 20, 0)) == "2026-W53"
-        and S.semaine_de(dt.datetime(2027, 1, 4, 0, 0)) == "2027-W01"
-        and S.periode_semaine("2026-W52") == "du 21 au 27 décembre"
-        and S.periode_semaine("2026-W53") == "du 28 décembre au 3 janvier"
-        and S.periode_semaine("2027-W05") == "du 1er au 7 février"
-        and S.periode_semaine("n'importe quoi") == "de la semaine", S.periode_semaine("2026-W53"))
+verifie(S.TEMPS_DE_JEU_HEURE == 18  # Nactimel : « ca reset à 18h tous les jours »
+        and S.periode_de(dt.datetime(2026, 12, 30, 17, 59)) == "2026-12-29"
+        and S.periode_de(dt.datetime(2026, 12, 30, 18, 0)) == "2026-12-30"
+        and S.periode_de(dt.datetime(2027, 1, 1, 0, 30)) == "2026-12-31"
+        and S.texte_periode("2026-12-29") == "du 29 décembre 18 h au 30 décembre 18 h"
+        and S.texte_periode("2026-12-31") == "du 31 décembre 18 h au 1er janvier 18 h"
+        and S.texte_periode("n'importe quoi") == "du jour", S.texte_periode("2026-12-29"))
+quand = {}
+for h in ((2026, 12, 30, 10, 0), (2026, 12, 30, 17, 59), (2026, 12, 30, 18, 0), (2026, 12, 30, 23, 0),
+          (2026, 12, 31, 0, 30)):
+    moment[0] = dt.datetime(*h)
+    quand[h[2:4]] = S.prochain_podium()
+verifie(quand == {(30, 10): "aujourd'hui à 18 h", (30, 17): "aujourd'hui à 18 h", (30, 18): "demain à 18 h",
+                  (30, 23): "demain à 18 h", (31, 0): "aujourd'hui à 18 h"}, quand)
 
 # Le relevé de chaque minute
 for m in M.values():
@@ -1277,7 +1285,7 @@ releve(2026, 12, 29, 20, 0)  # premier relevé après le démarrage : rien à co
 verifie(fiches() == {} and "temps_de_jeu" not in lire(), lire())
 releve(2026, 12, 29, 20, 1)
 verifie(fiches() == {str(ALICE.id): {"secondes": 60, "jeux": {"Minecraft": 60}}}
-        and lire()["temps_de_jeu"]["semaine"] == "2026-W53", lire())
+        and lire()["temps_de_jeu"]["periode"] == "2026-12-29", lire())
 M[ALICE.id].activities = joue("Valorant")
 M[BOB.id].activities = joue("Rocket League")
 releve(2026, 12, 29, 20, 2, 1)
@@ -1296,7 +1304,8 @@ i = interaction(M[BOB.id], AUTRES)
 asyncio.run(S.commande_temps_de_jeu(i))
 texte, prive = i.response.messages[0]
 verifie(prive and i.response.kw[0]["allowed_mentions"].users is False
-        and "du 28 décembre au 3 janvier" in texte
+        and texte.startswith("🎮 **Temps de jeu du 29 décembre 18 h au 30 décembre 18 h**")
+        and "Le podium sera annoncé demain à 18 h dans " in texte
         and f"🥇 {ALICE.mention} : 3 min (2 jeux différents)" in texte
         and f"🥈 {BOB.mention} : 2 min (1 jeu)" in texte and "Toi : 2e avec 2 min." in texte
         and AUTRES.mention in texte and CAROL.mention not in texte, texte)
@@ -1322,50 +1331,62 @@ asyncio.run(S.commande_temps_de_jeu(i))
 verifie("en pause" in i.response.messages[0][0] and i.response.messages[0][1], i.response.messages)
 S.intents.presences = True
 
-# Le lundi : le podium de la semaine finie, sans ping, puis on repart de zéro
+# À 18 h : le podium des dernières 24 h, sans ping, puis on repart de zéro
 heures = {ALICE.id: 79 * 3600 + 30 * 60, BOB.id: 40 * 3600 + 10 * 60, DAVE.id: 12 * 3600 + 5 * 60,
           ERIN.id: 3 * 3600, FRANK.id: 45 * 60, GINA.id: 20 * 60, CAROL.id: 99 * 3600, 4242: 50 * 3600}
-semaine_finie = {"semaine": "2026-W53", "joueurs": {
+concours_fini = {"periode": "2026-12-29", "joueurs": {
     str(qui): {"secondes": s, "jeux": {"Minecraft": s} if qui != ALICE.id else {"Minecraft": 1, "Valorant": s - 1}}
     for qui, s in heures.items()}}
-semaine_finie["joueurs"]["777"] = {"secondes": 30, "jeux": {"Tetris": 30}}  # moins d'une minute
+concours_fini["joueurs"]["777"] = {"secondes": 30, "jeux": {"Tetris": 30}}  # moins d'une minute
 donnees = lire()
-donnees["temps_de_jeu"] = semaine_finie
+donnees["temps_de_jeu"] = concours_fini
 ecrire(donnees)
+releve(2026, 12, 30, 17, 59)
+verifie(AUTRES.envois == [] and lire()["temps_de_jeu"]["periode"] == "2026-12-29", "pas avant 18 h")
 AUTRES.panne = True
 with contextlib.redirect_stdout(io.StringIO()):
-    releve(2027, 1, 4, 0, 0)
-verifie(AUTRES.envois == [] and lire()["temps_de_jeu"]["semaine"] == "2026-W53", "panne : on réessaie")
+    releve(2026, 12, 30, 18, 0)
+verifie(AUTRES.envois == [] and lire()["temps_de_jeu"]["periode"] == "2026-12-29", "panne : on réessaie")
 AUTRES.panne = False
-releve(2027, 1, 4, 0, 1)
+releve(2026, 12, 30, 18, 1)
 annonce = AUTRES.envois[-1]
 verifie(len(AUTRES.envois) == 1 and AUTRES.messages[-1].kw["allowed_mentions"].users is False
-        and annonce.startswith("🎮 **Concours de temps de jeu : la semaine du 28 décembre au 3 janvier est finie !**")
+        and annonce.startswith("🎮 **Concours de temps de jeu : les résultats du jour !**\n"
+                               "*(du 29 décembre 18 h au 30 décembre 18 h)*\n\n🏆 ")
         and f"🏆 {ALICE.mention} gagne avec **79 h 30 min** de jeu (2 jeux différents) !" in annonce
         and f"🥈 {BOB.mention} : 40 h 10 min (1 jeu)" in annonce and f"🥉 {DAVE.mention} : 12 h 05 min" in annonce
         and f"4. {ERIN.mention} : 3 h" in annonce and f"5. {FRANK.mention} : 45 min" in annonce
         and GINA.mention not in annonce  # le podium s'arrête à TEMPS_DE_JEU_PODIUM
         and CAROL.mention not in annonce and "<@4242>" not in annonce and "<@777>" not in annonce
-        and annonce.endswith("Tape /temps-de-jeu pour voir qui est en tête."), annonce)
-verifie(lire()["temps_de_jeu"] == {"semaine": "2027-W01", "joueurs": {}}, lire()["temps_de_jeu"])
-releve(2027, 1, 4, 0, 2)
+        and annonce.endswith("Un nouveau classement commence, résultats demain à 18 h ! "
+                             "Tape /temps-de-jeu pour voir qui est en tête."), annonce)
+verifie(lire()["temps_de_jeu"] == {"periode": "2026-12-30", "joueurs": {}}, lire()["temps_de_jeu"])
+releve(2026, 12, 30, 18, 2)
 verifie(len(AUTRES.envois) == 1 and fiches()[str(ALICE.id)]["secondes"] == 60, "une seule annonce")
 for m in M.values():
     m.activities = ()
-releve(2027, 1, 11, 0, 0)  # semaine suivante : seulement 1 min d'Alice
+releve(2026, 12, 31, 18, 0)  # le lendemain à 18 h : seulement 1 min d'Alice
 verifie(len(AUTRES.envois) == 2 and "gagne avec **1 min** de jeu (1 jeu)" in AUTRES.envois[-1], AUTRES.envois[-1])
-releve(2027, 1, 18, 0, 0)  # personne n'a joué : pas d'annonce
-verifie(len(AUTRES.envois) == 2 and lire()["temps_de_jeu"]["semaine"] == "2027-W03", "rien à annoncer")
+releve(2027, 1, 1, 18, 0)  # personne n'a joué : pas d'annonce
+verifie(len(AUTRES.envois) == 2 and lire()["temps_de_jeu"]["periode"] == "2027-01-01", "rien à annoncer")
 donnees = lire()
 donnees["temps_de_jeu"] = "abîmé"
 ecrire(donnees)
-releve(2027, 1, 18, 0, 1)
+releve(2027, 1, 1, 18, 1)
 M[ALICE.id].activities = joue("Minecraft")
-releve(2027, 1, 18, 0, 2)
+releve(2027, 1, 1, 18, 2)
 verifie(len(AUTRES.envois) == 2 and lire()["temps_de_jeu"] == {
-    "semaine": "2027-W03", "joueurs": {str(ALICE.id): {"secondes": 60, "jeux": {"Minecraft": 60}}}},
+    "periode": "2027-01-01", "joueurs": {str(ALICE.id): {"secondes": 60, "jeux": {"Minecraft": 60}}}},
     "aura.json abîmé : on repart à zéro, sans planter")
 M[ALICE.id].activities = ()
+# Le concours de l'ancienne formule (à la semaine) devient celui de la veille : podium tout de suite
+donnees = lire()
+donnees["temps_de_jeu"] = {"semaine": "2026-W53", "joueurs": {str(ALICE.id): {"secondes": 7200, "jeux": {"LoL": 7200}}}}
+ecrire(donnees)
+releve(2027, 1, 2, 18, 35)
+verifie(len(AUTRES.envois) == 3 and "*(du 1er janvier 18 h au 2 janvier 18 h)*" in AUTRES.envois[-1]
+        and f"🏆 {ALICE.mention} gagne avec **2 h** de jeu (1 jeu) !" in AUTRES.envois[-1]
+        and lire()["temps_de_jeu"] == {"periode": "2027-01-02", "joueurs": {}}, AUTRES.envois[-1])
 del SERVEUR.membres[UN_BOT.id]
 
 # Le démarrage : sans PRESENCE INTENT activé, NBot se reconnecte sans (au lieu de s'arrêter)
