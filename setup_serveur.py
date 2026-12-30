@@ -2168,8 +2168,7 @@ def texte_podium_jeu(tdj, lignes):
              f"🏆 {gagnant.mention} gagne avec **{duree_lisible(secondes)}** de jeu ({nombre_de_jeux(jeux)}) !")
     for rang, (membre, secondes, jeux) in enumerate(suivants, 2):
         texte += f"\n{MEDAILLES.get(rang, f'{rang}.')} {membre.mention} : {duree_lisible(secondes)} ({nombre_de_jeux(jeux)})"
-    return texte + (f"\n\nUn nouveau classement commence, résultats {prochain_podium()} ! "
-                    "Tape /temps-de-jeu pour voir qui est en tête.")
+    return texte  # pas de phrase de fin : Nactimel a fait retirer « Un nouveau classement commence… »
 
 
 async def annoncer_temps_de_jeu(tdj, exclus):

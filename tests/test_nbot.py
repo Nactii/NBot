@@ -1358,8 +1358,8 @@ verifie(len(AUTRES.envois) == 1 and AUTRES.messages[-1].kw["allowed_mentions"].u
         and f"4. {ERIN.mention} : 3 h" in annonce and f"5. {FRANK.mention} : 45 min" in annonce
         and GINA.mention not in annonce  # le podium s'arrête à TEMPS_DE_JEU_PODIUM
         and CAROL.mention not in annonce and "<@4242>" not in annonce and "<@777>" not in annonce
-        and annonce.endswith("Un nouveau classement commence, résultats demain à 18 h ! "
-                             "Tape /temps-de-jeu pour voir qui est en tête."), annonce)
+        and annonce.endswith(f"5. {FRANK.mention} : 45 min (1 jeu)")  # rien après le podium
+        and "nouveau classement" not in annonce, annonce)
 verifie(lire()["temps_de_jeu"] == {"periode": "2026-12-30", "joueurs": {}}, lire()["temps_de_jeu"])
 releve(2026, 12, 30, 18, 2)
 verifie(len(AUTRES.envois) == 1 and fiches()[str(ALICE.id)]["secondes"] == 60, "une seule annonce")
